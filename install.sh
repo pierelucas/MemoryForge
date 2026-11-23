@@ -3,19 +3,22 @@
 #   ./install.sh
 #   ./install.sh --yes --service
 #   ./install.sh --restore memoryforge-backup-20261019-1504.zip
+#   ./install.sh --minimal     # ohne fastembed/onnxruntime, Suche mit Hash-Fallback
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 YES=0
 SERVICE=0
 RESTORE=""
+MINIMAL=0
 
 usage() {
   cat <<'EOF'
-Verwendung: ./install.sh [--yes] [--service] [--restore datei.zip]
+Verwendung: ./install.sh [--yes] [--service] [--minimal] [--restore datei.zip]
 
   --yes        keine Fragen stellen
   --service    Benutzerdienst einrichten (systemd oder launchd)
+  --minimal    ohne fastembed (kein onnxruntime); Suche mit Hash-Fallback und Volltext
   --restore    Konfiguration und Datenbank aus einem MemoryForge-ZIP übernehmen
 EOF
 }
@@ -24,6 +27,7 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --yes|-y) YES=1; shift ;;
     --service) SERVICE=1; shift ;;
+    --minimal) MINIMAL=1; shift ;;
     --restore)
       RESTORE="${2:-}"
       if [[ -z "${RESTORE}" ]]; then
@@ -55,7 +59,11 @@ TOOL_BIN="$(uv tool dir --bin 2>/dev/null || true)"
 export PATH="${TOOL_BIN:-${HOME}/.local/bin}:${PATH}"
 
 echo "Installiere memoryforge…"
-uv tool install --force --from "${ROOT}" memoryforge
+if [[ "${MINIMAL}" == 1 ]]; then
+  uv tool install --force --from "${ROOT}" memoryforge
+else
+  uv tool install --force --from "${ROOT}" "memoryforge[embed]"
+fi
 hash -r || true
 
 if ! command -v memoryforge >/dev/null 2>&1; then

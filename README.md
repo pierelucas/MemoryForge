@@ -31,7 +31,7 @@ It stores short facts that should still be true next week: a preference, a decis
 
 - **One memory for every agent.** stdio and HTTP MCP with nine tools; the CLI and the notebook use the same database.
 - **Scopes per repository.** `global` facts follow you everywhere, `project:host/owner/repo` facts stay in their repo. The scope is read from `git remote get-url origin`.
-- **Local hybrid search.** Embeddings (`BAAI/bge-small-en-v1.5` via fastembed) plus SQLite FTS5. Weak vector-only hits are dropped, so an unrelated query returns nothing instead of everything.
+- **Local hybrid search.** Embeddings (`BAAI/bge-small-en-v1.5` via fastembed, the optional `embed` extra) plus SQLite FTS5. Weak vector-only hits are dropped, so an unrelated query returns nothing instead of everything.
 - **Session card.** `memory_brief` returns persona, directives, pinned and recent facts as one block an agent reads first.
 - **Readable vault.** A Markdown projection (`USER.md`, `MEMORY.md`, daily notes, `DREAMS.md`) in the layout of OpenClaw and Claude Code.
 - **Secrets stay out.** Common key and token formats are redacted before anything is stored; `memoryforge scrub` cleans data written by older versions.
@@ -46,7 +46,7 @@ Requirements: Python 3.10+, [uv](https://docs.astral.sh/uv/), Git for project sc
 ```bash
 git clone https://github.com/pierelucas/MemoryForge.git
 cd MemoryForge
-./install.sh                 # installs uv if missing, then the memoryforge command
+./install.sh                 # installs uv if missing, then memoryforge with local embeddings
 memoryforge                  # starts the local service and prints the URL
 ```
 
@@ -62,6 +62,8 @@ Store and find a first fact:
 memoryforge add "Prefer pnpm over npm."
 memoryforge search "package manager"
 ```
+
+`./install.sh --minimal` skips fastembed and onnxruntime; search then runs on the hash embedder plus full text. With pip: `pip install 'memoryforge[embed]'` or plain `pip install memoryforge` for the minimal install. Adding the extra later: install it, then run `memoryforge reembed`.
 
 The notebook runs at <http://127.0.0.1:4737/>. `./install.sh --yes --service` also installs a login service (systemd on Linux, launchd on macOS). On Windows, run `memoryforge serve` in the foreground. To keep the Linux service running without a login, run `loginctl enable-linger "$USER"` once.
 
@@ -107,7 +109,9 @@ If you omit the scope, the CLI and a stdio MCP session run `git remote get-url o
 
 The HTTP server cannot see your repo. Pass `scope` yourself.
 
-Search combines cosine similarity (72 %) and BM25 full text (28 %), weighted by importance and, for daily notes, by age. A keyword hit always counts; a hit that only the vector index found must clear a similarity floor and stay close to the best hit. Without `fastembed`, a hash embedder plus full text keeps search working with weaker recall; that mode is meant for tests and offline machines.
+Search combines cosine similarity (72 %) and BM25 full text (28 %), weighted by importance and, for daily notes, by age. A keyword hit always counts; a hit that only the vector index found must clear a similarity floor and stay close to the best hit. Without `fastembed` (minimal install), a hash embedder plus full text keeps search working with weaker recall; `doctor --check` notes it.
+
+> **To verify with real data:** the vector floor (0.6) and window (0.08) for BGE-small, and 0.35 for the hash embedder, were tuned on a small mixed English/German sample (`SIMILARITY` in `src/memoryforge/embed.py`). They are a heuristic until checked against real memories.
 
 ## Agents and MCP
 
@@ -312,7 +316,7 @@ The script leaves `uv` and your agent configs untouched; remove the `memoryforge
 
 ```bash
 uv venv
-uv pip install -e ".[dev]"
+uv pip install -e ".[dev]"    # add ,embed for local semantic search
 pytest                       # forces the hash embedder, never touches your real data
 ruff check src tests scripts
 uv build
@@ -331,7 +335,7 @@ memoryforge serve
 
 Ideas, not promises:
 
-- Make `fastembed` an optional extra so a minimal install skips onnxruntime.
+- Check the search thresholds against real data (see *How it works*).
 - Normalize old scope names in dreams and personas, not only in memories.
 - Optional token for the HTTP port, for setups that cannot stay on loopback.
 

@@ -73,7 +73,7 @@ def test_fastembed_failure_falls_back_to_hash(monkeypatch, capsys):
     vector = embedder.embed_many(["Hallo Welt"])[0]
     assert len(vector) == 64
     assert embedder.name == "hash"
-    assert "Hash-Fallback" in capsys.readouterr().err
+    assert "hash fallback" in capsys.readouterr().err
 
 
 def test_invalid_llm_json_raises_llm_error():

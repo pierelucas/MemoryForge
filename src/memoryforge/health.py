@@ -9,12 +9,13 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from memoryforge.config import Config
+from memoryforge.embed import fastembed_installed
 from memoryforge.paths import data_dir
 
 
 @dataclass
 class Finding:
-    level: str  # "ok" or "problem"
+    level: str  # "ok", "note" (informational), or "problem" (exit code 1)
     name: str
     message: str
 
@@ -49,19 +50,28 @@ def check_embeddings(service) -> list[Finding]:
     current = len(probe)
     wanted = os.environ.get("MEMORYFORGE_EMBED", "fastembed").strip().lower()
     found: list[Finding] = []
-    if service.embedder.name == "hash" and wanted != "hash":
+    if wanted != "hash" and not fastembed_installed():
+        # The minimal install: supported, but search recall is weaker. A note, not a failure.
+        found.append(
+            Finding(
+                "note",
+                "embedder",
+                "fastembed ist nicht installiert, die Suche nutzt den Hash-Fallback. "
+                "Fix: pip install 'memoryforge[embed]', dann memoryforge reembed",
+            )
+        )
+    elif service.embedder.name == "hash" and wanted != "hash":
         found.append(
             Finding(
                 "problem",
                 "embedder",
-                "fastembed ist nicht verfügbar, die Suche nutzt den Hash-Fallback. "
-                "Fix: fastembed installieren, dann memoryforge reembed",
+                "fastembed konnte nicht laden, die Suche nutzt den Hash-Fallback. Fix: memoryforge reembed nach der Reparatur",
             )
         )
     dims = service.store.embedding_dims()
     stale = sum(count for size, count in dims.items() if size != current)
     if stale:
-        sizes = ", ".join(f"{size or 'ohne'}: {count}" for size, count in sorted(dims.items()))
+        sizes = ", ".join(f"{size or '—'}: {count}" for size, count in sorted(dims.items()))
         found.append(
             Finding(
                 "problem",

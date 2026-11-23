@@ -31,7 +31,7 @@ Gespeichert werden kurze Fakten, die nächste Woche noch stimmen sollen: eine Vo
 
 - **Ein Gedächtnis für alle Agenten.** MCP über stdio und HTTP mit neun Tools; CLI und Notizbuch nutzen dieselbe Datenbank.
 - **Scopes pro Repository.** `global` gilt überall, `project:host/owner/repo` nur im Repo. Der Scope kommt aus `git remote get-url origin`.
-- **Lokale Hybridsuche.** Embeddings (`BAAI/bge-small-en-v1.5` über fastembed) plus SQLite-FTS5. Schwache Treffer, die nur der Vektorindex findet, fallen weg: Eine fremde Anfrage liefert nichts statt alles.
+- **Lokale Hybridsuche.** Embeddings (`BAAI/bge-small-en-v1.5` über fastembed, das optionale Extra `embed`) plus SQLite-FTS5. Schwache Treffer, die nur der Vektorindex findet, fallen weg: Eine fremde Anfrage liefert nichts statt alles.
 - **Sitzungskarte.** `memory_brief` liefert Persona, Anweisungen, angeheftete und neue Fakten als einen Block, den der Agent zuerst liest.
 - **Lesbarer Vault.** Eine Markdown-Projektion (`USER.md`, `MEMORY.md`, Tagesnotizen, `DREAMS.md`) im Layout von OpenClaw und Claude Code.
 - **Secrets bleiben draußen.** Gängige Key- und Token-Formate werden vor dem Speichern geschwärzt; `memoryforge scrub` bereinigt Daten älterer Versionen.
@@ -46,7 +46,7 @@ Voraussetzungen: Python 3.10+, [uv](https://docs.astral.sh/uv/), Git für Projek
 ```bash
 git clone https://github.com/pierelucas/MemoryForge.git
 cd MemoryForge
-./install.sh                 # installiert uv bei Bedarf, dann den Befehl memoryforge
+./install.sh                 # installiert uv bei Bedarf, dann memoryforge mit lokalen Embeddings
 memoryforge                  # startet den lokalen Dienst und zeigt die URL
 ```
 
@@ -62,6 +62,8 @@ Ersten Fakt speichern und finden:
 memoryforge add "Prefer pnpm over npm."
 memoryforge search "package manager"
 ```
+
+`./install.sh --minimal` lässt fastembed und onnxruntime weg; die Suche läuft dann mit Hash-Embedder plus Volltext. Mit pip: `pip install 'memoryforge[embed]'` oder schlicht `pip install memoryforge` für die Minimalinstallation. Extra später nachrüsten: installieren, dann `memoryforge reembed`.
 
 Das Notizbuch läuft unter <http://127.0.0.1:4737/>. `./install.sh --yes --service` richtet zusätzlich einen Login-Dienst ein (systemd unter Linux, launchd unter macOS). Unter Windows `memoryforge serve` im Vordergrund starten. Damit der Linux-Dienst ohne Login läuft, einmal `loginctl enable-linger "$USER"` ausführen.
 
@@ -107,7 +109,9 @@ Ohne Scope führen CLI und eine stdio-MCP-Sitzung `git remote get-url origin` im
 
 Der HTTP-Dienst sieht dein Repo nicht. Den `scope` musst du mitschicken.
 
-Die Suche mischt Kosinus-Ähnlichkeit (72 %) und BM25-Volltext (28 %), gewichtet nach Wichtigkeit und bei Tagesnotizen nach Alter. Ein Volltexttreffer zählt immer; ein Treffer nur aus dem Vektorindex muss eine Mindestähnlichkeit erreichen und nah am besten Treffer liegen. Ohne `fastembed` sucht ein Hash-Embedder plus Volltext weiter, mit schwächeren Treffern. Gedacht für Tests und Rechner ohne Download.
+Die Suche mischt Kosinus-Ähnlichkeit (72 %) und BM25-Volltext (28 %), gewichtet nach Wichtigkeit und bei Tagesnotizen nach Alter. Ein Volltexttreffer zählt immer; ein Treffer nur aus dem Vektorindex muss eine Mindestähnlichkeit erreichen und nah am besten Treffer liegen. Ohne `fastembed` (Minimalinstallation) sucht ein Hash-Embedder plus Volltext weiter, mit schwächeren Treffern; `doctor --check` weist darauf hin.
+
+> **Mit echten Daten prüfen:** Mindestähnlichkeit (0,6) und Fenster (0,08) für BGE-small sowie 0,35 für den Hash-Embedder sind an einer kleinen deutsch-englischen Stichprobe eingestellt (`SIMILARITY` in `src/memoryforge/embed.py`). Bis zur Prüfung mit echten Erinnerungen sind sie eine Heuristik.
 
 ## Agenten und MCP
 
@@ -312,7 +316,7 @@ Das Skript lässt `uv` und deine Agenten-Konfigurationen in Ruhe; den Eintrag `m
 
 ```bash
 uv venv
-uv pip install -e ".[dev]"
+uv pip install -e ".[dev]"    # ,embed ergänzen für lokale semantische Suche
 pytest                       # erzwingt den Hash-Embedder, fasst echte Daten nie an
 ruff check src tests scripts
 uv build
@@ -331,7 +335,7 @@ memoryforge serve
 
 Ideen, keine Zusagen:
 
-- `fastembed` als optionales Extra, damit eine minimale Installation ohne onnxruntime auskommt.
+- Die Suchschwellen mit echten Daten prüfen (siehe *So funktioniert es*).
 - Alte Scope-Namen auch in Träumen und Personas normalisieren, nicht nur in Erinnerungen.
 - Optionales Token für den HTTP-Port, für Setups, die nicht auf Loopback bleiben können.
 

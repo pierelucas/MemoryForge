@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import math
 import os
 import re
@@ -12,6 +13,7 @@ import threading
 # this distance of the best vector hit (0 = off). BGE-small scores unrelated
 # text at 0.35-0.6, so without this every search returned every row. Measured
 # on a small mixed English/German sample; unknown models get no cutoff.
+# TODO: verify with real data (see README, "To verify with real data").
 SIMILARITY = {
     "BAAI/bge-small-en-v1.5": (0.6, 0.08),
 }
@@ -84,17 +86,34 @@ class FastEmbedder(Embedder):
         return [[float(x) for x in vector] for vector in vectors]
 
     def _warn(self, exc: Exception) -> None:
-        print(
-            "MemoryForge: fastembed ist nicht verfügbar, suche mit dem Hash-Fallback. "
-            f"Grund: {exc.__class__.__name__}. Für semantische Suche fastembed installieren "
-            "und danach `memoryforge reembed` ausführen.",
-            file=sys.stderr,
-        )
+        from memoryforge.cli_text import tr_message
+
+        if isinstance(exc, ImportError):
+            text = MISSING_NOTICE
+        else:
+            text = f"MemoryForge: fastembed konnte nicht laden ({exc.__class__.__name__}), die Suche nutzt den Hash-Fallback."
+        print(tr_message(text), file=sys.stderr)
+
+
+MISSING_NOTICE = (
+    "MemoryForge: fastembed ist nicht installiert, die Suche nutzt den Hash-Fallback. "
+    "Für semantische Suche: pip install 'memoryforge[embed]', danach memoryforge reembed."
+)
+
+
+def fastembed_installed() -> bool:
+    """fastembed is the optional ``embed`` extra; the minimal install runs without it."""
+    try:
+        return importlib.util.find_spec("fastembed") is not None
+    except (ImportError, ValueError):
+        return False
 
 
 def get_embedder(model: str) -> Embedder:
+    """``MEMORYFORGE_EMBED=hash`` forces the hash embedder. Without fastembed it is the
+    quiet default: a minimal install is a supported setup, ``doctor --check`` names it."""
     mode = os.environ.get("MEMORYFORGE_EMBED", "fastembed").strip().lower()
-    if mode == "hash":
+    if mode == "hash" or not fastembed_installed():
         return HashEmbedder()
     return FastEmbedder(model)
 
