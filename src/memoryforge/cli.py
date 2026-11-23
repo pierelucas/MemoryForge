@@ -471,6 +471,29 @@ def config_models(
     typer.echo("Aktuelle Liste: memoryforge config models --live")
 
 
+@app.command()
+def connect(
+    client: str = typer.Argument(..., help="opencode, cursor, claude oder http"),
+    instructions: bool = typer.Option(True, "--instructions/--no-instructions", help="Agent-Anweisungen mit ausgeben"),
+) -> None:
+    """Druckt die MCP-Konfiguration für einen Client. Schreibt keine Dateien."""
+    from memoryforge.connect import AGENT_INSTRUCTIONS, client_config
+
+    cfg = load_config()
+    url = f"http://{_connect_host(cfg.server.host)}:{cfg.server.port}/mcp"
+    try:
+        snippet = client_config(client, _executable_args(), url)
+    except ValueError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(f"# {snippet['where']}")
+    typer.echo(snippet["body"])
+    if instructions:
+        typer.echo("")
+        typer.echo("# Projekt-Anweisungen für den Agenten (AGENTS.md, CLAUDE.md, .cursor/rules):")
+        typer.echo(AGENT_INSTRUCTIONS.rstrip())
+
+
 @app.command("install-service")
 def install_service() -> None:
     """Richtet einen Benutzerdienst ein (systemd oder launchd)."""
@@ -679,5 +702,6 @@ def _wait_stopped(host: str, port: int) -> bool:
 def _print_ready(host: str, port: int) -> None:
     shown = _connect_host(host)
     typer.echo(f"MemoryForge {__version__}  http://{shown}:{port}/")
-    typer.echo(f"MCP für andere Rechner     http://{shown}:{port}/mcp")
-    typer.echo("OpenCode auf diesem Rechner: memoryforge mcp  (stdio, erkennt das Git-Repo)")
+    reach = "nur dieser Rechner" if host in {"127.0.0.1", "localhost", "::1"} else "im Netz erreichbar, ohne Login"
+    typer.echo(f"MCP über HTTP ({reach}): http://{shown}:{port}/mcp")
+    typer.echo("MCP über stdio: memoryforge mcp  (erkennt das Git-Repo). Einrichten: memoryforge connect <client>")
