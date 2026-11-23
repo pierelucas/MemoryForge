@@ -11,7 +11,7 @@ from memoryforge.db import Store, clamp_limit, cosine, fts_query
 from memoryforge.embed import Embedder, get_embedder
 from memoryforge.llm import ChatLLM, LLMError
 from memoryforge.paths import db_path
-from memoryforge.safety import redact
+from memoryforge.safety import contains_secret, redact
 from memoryforge.scope import detect_scope, normalize_scope
 
 _guard = threading.Lock()
@@ -601,6 +601,35 @@ class MemoryService:
         finally:
             self.cfg.llm.enabled = previous
         return {"added": added, "skipped": skipped}
+
+    def scrub(self, *, apply: bool = False) -> dict:
+        """Find stored texts that the current redaction rules would change.
+
+        Older builds missed many token formats, so a database can hold
+        secrets that a new write would never store. With apply, those texts
+        are redacted in place, re-embedded, and the vault is rewritten.
+        Forgotten and replaced rows are included: they are still on disk.
+        """
+        findings = []
+        for item in self.store.stored_texts():
+            if contains_secret(item["text"]):
+                findings.append(item)
+        report = [
+            {key: item[key] for key in ("table", "id", "scope", "slot") if key in item}
+            for item in findings
+        ]
+        if not apply or not findings:
+            return {"found": len(findings), "changed": 0, "items": report}
+        changes = []
+        for item in findings:
+            text = redact(item["text"]) or "[redacted]"
+            change = {"table": item["table"], "id": item["id"], "text": text}
+            if item["table"] == "memories":
+                change["embedding"] = self.embedder.embed_many([text])[0]
+            changes.append(change)
+        self.store.rewrite_texts(changes)
+        self._sync(*sorted({item["scope"] for item in findings}))
+        return {"found": len(findings), "changed": len(changes), "items": report}
 
     def reembed(self) -> int:
         rows = self.store.all_for_reembed()

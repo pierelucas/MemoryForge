@@ -279,6 +279,26 @@ def reembed() -> None:
 
 
 @app.command()
+def scrub(
+    apply: bool = typer.Option(False, "--apply", help="Gefundene Stellen wirklich schwärzen"),
+) -> None:
+    """Sucht gespeicherte Secrets (auch in vergessenen Zeilen). Ohne --apply ändert es nichts."""
+    result = get_service().scrub(apply=apply)
+    if not result["found"]:
+        typer.echo("Keine Secrets gefunden.")
+        return
+    for item in result["items"]:
+        where = item["table"] if "slot" not in item else f"{item['table']}:{item['slot']}"
+        typer.echo(f"{item['id']}  [{item['scope']}]  {where}")
+    if apply:
+        typer.echo(f"{result['changed']} Texte geschwärzt, Vault neu geschrieben.")
+        typer.echo("Ältere Backups und Exporte enthalten die Werte weiterhin. Betroffene Keys rotieren.")
+    else:
+        typer.echo(f"{result['found']} Texte enthalten Secrets. Schwärzen mit: memoryforge scrub --apply")
+        raise typer.Exit(code=1)
+
+
+@app.command()
 def export(
     output: Path | None = typer.Option(None, "--output", "-o"),
     scope: str | None = typer.Option(None, "--scope"),

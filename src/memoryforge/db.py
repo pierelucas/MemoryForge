@@ -379,6 +379,8 @@ class Store:
                     "DELETE FROM personas WHERE scope = ?",
                     (scope,),
                 ).rowcount
+                # Drop the deleted rows' tokens from the full-text index too.
+                self.conn.execute("INSERT INTO memories_fts(memories_fts) VALUES ('optimize')")
                 self.conn.commit()
                 # Always rewrite. A retry after a failed VACUUM may delete
                 # zero rows and would otherwise leave the old pages on disk.
@@ -721,6 +723,73 @@ class Store:
                     ).rowcount
             if changed:
                 self.conn.commit()
+
+    def stored_texts(self) -> list[dict]:
+        """Every stored text, including forgotten and replaced rows, for scrub."""
+        found: list[dict] = []
+        with self._lock:
+            for row in self.conn.execute("SELECT uuid, scope, text FROM memories ORDER BY id"):
+                found.append({"table": "memories", "id": row["uuid"], "scope": row["scope"], "text": row["text"]})
+            for row in self.conn.execute("SELECT uuid, scope, summary FROM dreams ORDER BY id"):
+                found.append({"table": "dreams", "id": row["uuid"], "scope": row["scope"], "text": row["summary"]})
+            for row in self.conn.execute("SELECT uuid, scope, slot, text FROM personas ORDER BY id"):
+                found.append(
+                    {"table": "personas", "id": row["uuid"], "scope": row["scope"], "slot": row["slot"], "text": row["text"]}
+                )
+        return found
+
+    def rewrite_texts(self, changes: list[dict]) -> None:
+        """Replace stored texts in place and leave no old copy in the file.
+
+        updated_at stays, so recency ranking does not change. secure_delete
+        zeroes the old cells; a checkpoint and VACUUM drop them from free
+        pages and the WAL, as purge_scope does.
+        """
+        if not changes:
+            return
+        with self._lock:
+            previous = self.conn.execute("PRAGMA secure_delete").fetchone()
+            secure = int(previous[0]) if previous else 0
+            self.conn.execute("PRAGMA secure_delete = ON")
+            try:
+                for change in changes:
+                    if change["table"] == "memories":
+                        self.conn.execute(
+                            "UPDATE memories SET text = ?, embedding = ? WHERE uuid = ?",
+                            (
+                                change["text"],
+                                pack_vec(change["embedding"]) if change.get("embedding") else None,
+                                change["id"],
+                            ),
+                        )
+                    elif change["table"] == "dreams":
+                        self.conn.execute("UPDATE dreams SET summary = ? WHERE uuid = ?", (change["text"], change["id"]))
+                    elif change["table"] == "personas":
+                        self.conn.execute("UPDATE personas SET text = ? WHERE uuid = ?", (change["text"], change["id"]))
+                # The full-text index keeps deleted tokens in old segments
+                # until they are merged. optimize rewrites it without them.
+                self.conn.execute("INSERT INTO memories_fts(memories_fts) VALUES ('optimize')")
+                self.conn.commit()
+                self.conn.execute("PRAGMA wal_checkpoint(FULL)")
+                self.conn.commit()
+                self.conn.execute("VACUUM")
+                self.conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            finally:
+                mode = {1: "ON", 2: "FAST"}.get(secure, "OFF")
+                self.conn.execute(f"PRAGMA secure_delete = {mode}")
+
+    def embedding_dims(self) -> dict[int, int]:
+        """How many active rows have vectors of each length. 0 means no vector."""
+        counts: dict[int, int] = {}
+        with self._lock:
+            rows = self.conn.execute(
+                "SELECT length(embedding) AS n, COUNT(*) AS c FROM memories "
+                "WHERE forgotten = 0 AND superseded_by IS NULL GROUP BY length(embedding)"
+            ).fetchall()
+        for row in rows:
+            size = int(row["n"] or 0) // 4
+            counts[size] = counts.get(size, 0) + int(row["c"])
+        return counts
 
     def backup_to(self, dest: Path) -> None:
         dest.parent.mkdir(parents=True, exist_ok=True)
