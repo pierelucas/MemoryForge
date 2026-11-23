@@ -339,6 +339,10 @@ Ideen, keine Zusagen:
 - Alte Scope-Namen auch in Träumen und Personas normalisieren, nicht nur in Erinnerungen.
 - Optionales Token für den HTTP-Port, für Setups, die nicht auf Loopback bleiben können.
 
+## Änderungen
+
+Siehe [CHANGELOG.md](CHANGELOG.md) (englisch).
+
 ## Lizenz
 
 MIT. Siehe [LICENSE](LICENSE). Die mitgelieferten Schriften Fraunces und Source Sans 3 stehen unter der SIL Open Font License 1.1; siehe [`src/memoryforge/static/fonts/`](src/memoryforge/static/fonts/README.md).

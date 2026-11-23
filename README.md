@@ -339,6 +339,10 @@ Ideas, not promises:
 - Normalize old scope names in dreams and personas, not only in memories.
 - Optional token for the HTTP port, for setups that cannot stay on loopback.
 
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md).
+
 ## License
 
 MIT. See [LICENSE](LICENSE). The bundled fonts Fraunces and Source Sans 3 are under the SIL Open Font License 1.1; see [`src/memoryforge/static/fonts/`](src/memoryforge/static/fonts/README.md).
