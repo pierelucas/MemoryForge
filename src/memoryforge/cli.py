@@ -334,8 +334,12 @@ def import_memories(path: Path = typer.Argument(..., help="memoryforge-memories.
 
 
 @app.command()
-def doctor() -> None:
-    """Zeigt Pfade, Zähler und ob die KI an ist."""
+def doctor(
+    check: bool = typer.Option(
+        False, "--check", help="Rechte, Vektoren und gespeicherte Secrets prüfen; Exit-Code 1 bei Problemen"
+    ),
+) -> None:
+    """Zeigt Pfade, Zähler und ob die KI an ist. --check prüft zusätzlich die Gesundheit."""
     cfg = load_config()
     service = get_service()
     host = _connect_host(cfg.server.host)
@@ -352,6 +356,17 @@ def doctor() -> None:
     typer.echo(f"API-Basis    {cfg.llm.base_url or '—'}")
     typer.echo(f"Key          {'gesetzt' if cfg.llm.api_key else 'fehlt'}")
     typer.echo(f"Dienst       {'läuft' if _healthy(cfg.server.host, cfg.server.port) else 'aus'}  http://{host}:{cfg.server.port}/")
+    if not check:
+        return
+    from memoryforge.health import run_checks
+
+    findings = run_checks(service, cfg)
+    typer.echo("")
+    for item in findings:
+        mark = "ok     " if item.level == "ok" else "PROBLEM"
+        typer.echo(f"{mark} {item.name:12} {item.message}")
+    if any(item.level != "ok" for item in findings):
+        raise typer.Exit(code=1)
 
 
 @app.command()
