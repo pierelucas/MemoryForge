@@ -110,7 +110,7 @@ def remove_scope(scope: str) -> None:
         target.unlink()
     elif target.exists():
         target.resolve().relative_to(root.resolve())
-        _wipe_tree(target)
+        _wipe_own(target)
     else:
         return
     cursor = target.parent
@@ -399,6 +399,22 @@ def _day(value: str | None) -> str:
     return datetime.now(timezone.utc).date().isoformat()
 
 
+def _wipe_own(path: Path) -> None:
+    """Wipe one scope's files but keep folders of nested scopes.
+
+    `project:host/a/b` lives inside the folder of `project:host/a`. Deleting
+    `a` used to wipe the whole tree, including the files of `b`.
+    """
+    for child in list(path.iterdir()):
+        if child.is_dir() and not child.is_symlink() and child.name != "memory":
+            continue
+        _wipe_tree(child)
+    try:
+        path.rmdir()
+    except OSError:
+        pass
+
+
 def _wipe_tree(path: Path) -> None:
     """Overwrite regular files, then remove them. Do not follow symlinks."""
     if path.is_symlink():
@@ -436,9 +452,17 @@ def _overwrite(path: Path) -> None:
 
 
 def _write(path: Path, text: str) -> None:
+    body = text if text.endswith("\n") else text + "\n"
+    # Reads such as memory_brief and the Files page sync the vault. Skip a
+    # rewrite when nothing changed, so a read does not touch the disk.
+    try:
+        if path.is_file() and not path.is_symlink() and path.read_text(encoding="utf-8") == body:
+            return
+    except (OSError, UnicodeError):
+        pass
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(text if text.endswith("\n") else text + "\n", encoding="utf-8")
+    tmp.write_text(body, encoding="utf-8")
     os.chmod(tmp, 0o600)
     os.replace(tmp, path)
     try:

@@ -186,3 +186,30 @@ def test_files_page_renders_projection_without_raw_html():
         name, text = read_projection("global", "memory")
         assert name == "MEMORY.md"
         assert "Sichtbarer Fakt." in text
+
+
+def test_reads_do_not_rewrite_unchanged_vault_files():
+    import os
+
+    service = MemoryService(load_config())
+    service.add("Port ist 4737.", scope="global")
+    memory = scope_dir("global") / "MEMORY.md"
+    os.utime(memory, ns=(1_000_000_000, 1_000_000_000))
+    service.brief("global")
+    service.brief("global")
+    assert memory.stat().st_mtime_ns == 1_000_000_000
+    service.add("Bevorzuge pnpm.", scope="global")
+    assert memory.stat().st_mtime_ns != 1_000_000_000
+
+
+def test_deleting_a_scope_keeps_the_files_of_a_nested_scope():
+    service = MemoryService(load_config())
+    service.add("Parent fact.", scope="project:github.com/acme")
+    service.add("Child fact.", scope="project:github.com/acme/app")
+    child = scope_dir("project:github.com/acme/app") / "MEMORY.md"
+    parent = scope_dir("project:github.com/acme") / "MEMORY.md"
+    assert child.is_file() and parent.is_file()
+    service.forget_scope("project:github.com/acme")
+    assert not parent.exists()
+    assert child.is_file()
+    assert "Child fact." in child.read_text(encoding="utf-8")
