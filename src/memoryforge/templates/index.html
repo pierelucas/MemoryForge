@@ -108,6 +108,8 @@
   {% endif %}
 </form>
 
+{% if not q %}
+{# While searching, the results come first; the composer would push them below the fold. #}
 <form class="composer" method="post" action="/memories">
   <label for="text">{{ t('index.new') }}</label>
   <div class="segment" role="radiogroup" aria-label="{{ t('index.tier_hint') }}">
@@ -146,6 +148,7 @@
     <p class="hint">{{ t('index.scope_custom_hint') }}</p>
   </details>
 </form>
+{% endif %}
 
 {% if layer == 'dreams' %}
 <section class="list" aria-label="{{ t('index.layer_dreams') }}">

@@ -374,3 +374,12 @@ def test_every_text_field_has_dark_field_styling():
     assert "color-scheme: dark" in css
     field_rule = re.search(r"\n([^{}]*\.search input[^{]*)\{", css).group(1)
     assert ".sheet textarea" in field_rule
+
+
+def test_search_results_are_not_pushed_below_the_composer():
+    get_service().add("Prefer pnpm over npm.", scope="global")
+    with TestClient(create_app()) as client:
+        assert 'class="composer"' in client.get("/?scope=global").text
+        searching = client.get("/?scope=global&q=pnpm").text
+    assert 'class="composer"' not in searching
+    assert "Prefer pnpm over npm." in searching
