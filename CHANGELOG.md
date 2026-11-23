@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The Persona and Files pages no longer carry the Reset and Delete buttons; they stay on the scope page.
 - Unchanged vault files are no longer rewritten on every read.
 - The README has been rewritten in English and German, with screenshots.
+- Source Sans 3 ships as the unmodified upstream release 3.052R (Regular and Semibold, about 107 KB each) instead of a renamed subset (about 15 KB each).
 
 ### Fixed
 
