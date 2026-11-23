@@ -706,23 +706,48 @@ class Store:
         """Rewrite scopes that were stored in an older, unnormalized form.
 
         Older builds could keep a git URL with credentials in the scope column.
-        Normalizing once removes those tokens from the database.
+        Normalizing once removes those tokens from the database. Memories and
+        dreams simply move. Personas are unique per (scope, slot), so two old
+        spellings of one repo can collide. Merge rule: per slot the most
+        recently updated text wins; on a tie the row already stored under the
+        normalized scope wins. The losing row is deleted.
         """
         from memoryforge.scope import normalize_scope
 
         with self._lock:
-            rows = self.conn.execute("SELECT DISTINCT scope FROM memories").fetchall()
-            changed = 0
-            for row in rows:
-                old = row["scope"]
-                new = normalize_scope(old) or "global"
-                if new != old:
-                    changed += self.conn.execute(
-                        "UPDATE memories SET scope = ? WHERE scope = ?",
-                        (new, old),
-                    ).rowcount
-            if changed:
+            scopes: set[str] = set()
+            for table in ("memories", "dreams", "personas"):
+                scopes.update(row["scope"] for row in self.conn.execute(f"SELECT DISTINCT scope FROM {table}"))
+            moves = {old: normalize_scope(old) or "global" for old in scopes}
+            moves = {old: new for old, new in moves.items() if new != old}
+            if not moves:
+                return
+            # Overwrite the old scope strings on disk too; they may hold tokens.
+            previous = self.conn.execute("PRAGMA secure_delete").fetchone()[0]
+            self.conn.execute("PRAGMA secure_delete = ON")
+            try:
+                for old, new in sorted(moves.items()):
+                    self.conn.execute("UPDATE memories SET scope = ? WHERE scope = ?", (new, old))
+                    self.conn.execute("UPDATE dreams SET scope = ? WHERE scope = ?", (new, old))
+                    self._merge_personas(old, new)
                 self.conn.commit()
+            finally:
+                self.conn.execute(f"PRAGMA secure_delete = {int(previous)}")
+
+    def _merge_personas(self, old: str, new: str) -> None:
+        for row in self.conn.execute(
+            "SELECT id, slot, updated_at FROM personas WHERE scope = ?", (old,)
+        ).fetchall():
+            kept = self.conn.execute(
+                "SELECT id, updated_at FROM personas WHERE scope = ? AND slot = ?", (new, row["slot"])
+            ).fetchone()
+            if kept is None:
+                self.conn.execute("UPDATE personas SET scope = ? WHERE id = ?", (new, row["id"]))
+            elif row["updated_at"] > kept["updated_at"]:
+                self.conn.execute("DELETE FROM personas WHERE id = ?", (kept["id"],))
+                self.conn.execute("UPDATE personas SET scope = ? WHERE id = ?", (new, row["id"]))
+            else:
+                self.conn.execute("DELETE FROM personas WHERE id = ?", (row["id"],))
 
     def stored_texts(self) -> list[dict]:
         """Every stored text, including forgotten and replaced rows, for scrub."""
