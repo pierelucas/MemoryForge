@@ -15,7 +15,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `memoryforge doctor --check` checks file permissions, embedding dimensions, the embedder, and stored secrets. It exits with 1 when it finds a problem.
 - `memoryforge connect opencode|cursor|claude|http` prints the client config and the agent instructions. It writes no files.
 - A logo, favicons, and an Apple touch icon, plus `scripts/build_logo.py`, which rebuilds them.
-- A CI workflow that runs ruff, shellcheck, pytest on Python 3.10–3.13 (Linux) and 3.13 (macOS), and `uv build`.
 - The notebook answers `HEAD` requests.
 - The SIL OFL 1.1 license texts for the bundled fonts Fraunces and Source Sans 3.
 - `./install.sh --minimal` installs without fastembed.

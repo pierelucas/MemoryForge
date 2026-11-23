@@ -329,12 +329,12 @@ memoryforge serve
 | `src/memoryforge/templates/`, `static/` | notebook (Jinja, plain CSS and JS, no build step) |
 | `tests/` | pytest suite |
 | `docs/assets/` | logo (SVG, PNG); rebuild the SVGs with `scripts/build_logo.py` |
-| `.github/workflows/ci.yml` | ruff, shellcheck, pytest on Python 3.10–3.13, build |
 
 ## Roadmap
 
 Ideas, not promises:
 
+- Continuous integration: a workflow (ruff, shellcheck, pytest on Python 3.10–3.13, build) is ready but not in the repository yet; pushing it needs a token with the `workflow` scope.
 - Check the search thresholds against real data (see *How it works*).
 - Normalize old scope names in dreams and personas, not only in memories.
 - Optional token for the HTTP port, for setups that cannot stay on loopback.

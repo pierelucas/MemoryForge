@@ -329,12 +329,12 @@ memoryforge serve
 | `src/memoryforge/templates/`, `static/` | Notizbuch (Jinja, schlichtes CSS und JS, kein Build-Schritt) |
 | `tests/` | pytest-Suite |
 | `docs/assets/` | Logo (SVG, PNG); die SVGs baut `scripts/build_logo.py` neu |
-| `.github/workflows/ci.yml` | ruff, shellcheck, pytest auf Python 3.10–3.13, Build |
 
 ## Roadmap
 
 Ideen, keine Zusagen:
 
+- Continuous Integration: Ein Workflow (ruff, shellcheck, pytest auf Python 3.10–3.13, Build) liegt bereit, ist aber noch nicht im Repository; ihn zu pushen braucht einen Token mit `workflow`-Scope.
 - Die Suchschwellen mit echten Daten prüfen (siehe *So funktioniert es*).
 - Alte Scope-Namen auch in Träumen und Personas normalisieren, nicht nur in Erinnerungen.
 - Optionales Token für den HTTP-Port, für Setups, die nicht auf Loopback bleiben können.
