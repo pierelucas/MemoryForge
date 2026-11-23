@@ -341,4 +341,4 @@ Ideas, not promises:
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE). The bundled fonts Fraunces and Source Sans 3 are under the SIL Open Font License 1.1; see [`src/memoryforge/static/fonts/`](src/memoryforge/static/fonts/README.md).
