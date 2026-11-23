@@ -1,6 +1,6 @@
 """UI strings. English is the base, German is an overlay.
 
-Only the notebook is translated. CLI output and service errors stay German.
+The notebook uses this catalog; the CLI uses `cli_text`. Both follow `ui.lang`.
 """
 
 from __future__ import annotations

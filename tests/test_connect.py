@@ -57,6 +57,6 @@ def test_readme_instructions_match_the_cli():
 
 def test_ready_line_says_who_can_reach_the_port(capsys):
     cli._print_ready("127.0.0.1", 4737)
-    assert "nur dieser Rechner" in capsys.readouterr().out
+    assert "this machine only" in capsys.readouterr().out
     cli._print_ready("0.0.0.0", 4737)
-    assert "ohne Login" in capsys.readouterr().out
+    assert "no login" in capsys.readouterr().out

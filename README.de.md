@@ -210,7 +210,7 @@ memoryforge backup [--without-secrets] [-o datei.zip]
 memoryforge restore datei.zip
 ```
 
-Die CLI spricht Deutsch; das Notizbuch folgt `ui.lang`.
+CLI und Notizbuch folgen `ui.lang` (`en` oder `de`). Fehlt der Wert, ist er unbekannt oder die Konfiguration unlesbar: Englisch.
 
 ## Konfiguration
 
@@ -332,7 +332,6 @@ memoryforge serve
 Ideen, keine Zusagen:
 
 - `fastembed` als optionales Extra, damit eine minimale Installation ohne onnxruntime auskommt.
-- Eine englische CLI, die wie das Notizbuch `ui.lang` folgt.
 - Alte Scope-Namen auch in Träumen und Personas normalisieren, nicht nur in Erinnerungen.
 - Optionales Token für den HTTP-Port, für Setups, die nicht auf Loopback bleiben können.
 

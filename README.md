@@ -210,7 +210,7 @@ memoryforge backup [--without-secrets] [-o file.zip]
 memoryforge restore file.zip
 ```
 
-CLI messages are in German; the notebook follows `ui.lang`.
+The CLI and the notebook follow `ui.lang` (`en` or `de`). Missing, unknown, or unreadable: English.
 
 ## Configuration
 
@@ -332,7 +332,6 @@ memoryforge serve
 Ideas, not promises:
 
 - Make `fastembed` an optional extra so a minimal install skips onnxruntime.
-- An English CLI that follows `ui.lang`, like the notebook.
 - Normalize old scope names in dreams and personas, not only in memories.
 - Optional token for the HTTP port, for setups that cannot stay on loopback.
 

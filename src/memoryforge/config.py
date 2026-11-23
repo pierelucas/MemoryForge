@@ -170,7 +170,7 @@ def set_value(cfg: Config, key: str, value: str) -> None:
     if section == "ui" and field_name == "lang":
         text = value.strip().lower()
         if text not in LANGS:
-            raise ValueError(f"ui.lang muss {' oder '.join(LANGS)} sein.")
+            raise ValueError("ui.lang muss en oder de sein.")
         target.lang = text
         cfg.save()
         return

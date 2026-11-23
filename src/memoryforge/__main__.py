@@ -1,3 +1,3 @@
-from memoryforge.cli import app
+from memoryforge.cli import run
 
-app()
+run()

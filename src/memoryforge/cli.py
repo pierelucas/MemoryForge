@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import inspect
 import json
 import os
 import shlex
@@ -16,6 +17,7 @@ import httpx
 import typer
 
 from memoryforge import __version__
+from memoryforge.cli_text import tr, tr_message
 from memoryforge.config import ConfigError, load_config, model_catalog, set_value
 from memoryforge.paths import ensure_dirs, log_path, pid_path
 from memoryforge.providers import ProviderError, fetch_models
@@ -36,7 +38,7 @@ def main(ctx: typer.Context) -> None:
     try:
         cfg = load_config()
     except ConfigError as exc:
-        typer.echo(str(exc), err=True)
+        typer.echo(tr_message(str(exc)), err=True)
         raise typer.Exit(code=1) from exc
     if ctx.invoked_subcommand is None:
         if not _healthy(cfg.server.host, cfg.server.port):
@@ -53,12 +55,12 @@ def init() -> None:
     """Legt die Standard-Konfiguration an, falls sie noch fehlt."""
     cfg = load_config()
     if cfg.path and Path(cfg.path).exists():
-        typer.echo(f"Konfiguration bleibt: {cfg.path}")
+        typer.echo(tr("Konfiguration bleibt: {path}", path=cfg.path))
     else:
         cfg.save()
-        typer.echo(f"Konfiguration geschrieben: {cfg.path}")
+        typer.echo(tr("Konfiguration geschrieben: {path}", path=cfg.path))
     ensure_dirs()
-    typer.echo(f"Datenbank: {get_service().store.path}")
+    typer.echo(tr("Datenbank: {path}", path=get_service().store.path))
 
 
 @app.command()
@@ -93,9 +95,9 @@ def serve(
 def stop() -> None:
     """Stoppt den Hintergrunddienst."""
     if _stop(wait=True):
-        typer.echo("Gestoppt.")
+        typer.echo(tr("Gestoppt."))
     else:
-        typer.echo("Es läuft kein MemoryForge-Dienst.")
+        typer.echo(tr("Es läuft kein MemoryForge-Dienst."))
 
 
 @app.command()
@@ -111,7 +113,7 @@ def ui() -> None:
 
 @app.command()
 def mcp() -> None:
-    """MCP über stdio. OpenCode startet das im Projektordner."""
+    """MCP über stdio. Der Client startet das im Projektordner."""
     from memoryforge.mcp_server import build_mcp
 
     build_mcp().run(transport="stdio")
@@ -123,18 +125,18 @@ def add(
     scope: str | None = typer.Option(None, "--scope", help="global oder project:host/owner/repo"),
     source: str = typer.Option("cli", "--source"),
 ) -> None:
-    """Speichert eine Erinnerung. Im Git-Repo wird der Remote zur Scope, wenn --scope fehlt."""
+    """Speichert eine Erinnerung. Im Git-Repo wird der Remote zum Scope, wenn --scope fehlt."""
     if text == "-":
         text = sys.stdin.read()
     try:
         result = get_service().add(text, scope=scope, source=source, detect=scope is None)
     except ValueError as exc:
-        typer.echo(str(exc), err=True)
+        typer.echo(tr_message(str(exc)), err=True)
         raise typer.Exit(code=1) from exc
     if result.get("warning"):
-        typer.echo(result["warning"], err=True)
+        typer.echo(tr_message(result["warning"]), err=True)
     if result["noop"]:
-        typer.echo("Unverändert, das steht schon drin.")
+        typer.echo(tr("Unverändert, das steht schon drin."))
     for row in result["memories"]:
         typer.echo(f"{row['id']}  [{row['scope']}]  {row['text']}")
 
@@ -155,7 +157,7 @@ def search(
         resolved = detect_scope()
     rows = get_service().search(query, scope=resolved, limit=limit, record=True)
     if not rows:
-        typer.echo("Nichts gefunden.")
+        typer.echo(tr("Nichts gefunden."))
         return
     for row in rows:
         score = row.get("score", 0)
@@ -170,7 +172,7 @@ def list_memories(
     """Listet aktive Erinnerungen."""
     rows = get_service().list_memories(scope, limit=limit)
     if not rows:
-        typer.echo("Keine Erinnerungen.")
+        typer.echo(tr("Keine Erinnerungen."))
         return
     for row in rows:
         mark = "*" if row["pinned"] else " "
@@ -183,9 +185,9 @@ def forget(memory_id: str = typer.Argument(...)) -> None:
     try:
         get_service().forget(memory_id)
     except KeyError:
-        typer.echo("Unbekannte Id.", err=True)
+        typer.echo(tr("Unbekannte Id."), err=True)
         raise typer.Exit(code=1) from None
-    typer.echo(f"Vergessen: {memory_id}")
+    typer.echo(tr("Vergessen: {id}", id=memory_id))
 
 
 @app.command()
@@ -197,15 +199,14 @@ def pin(
     try:
         row = get_service().pin(memory_id, not off)
     except KeyError:
-        typer.echo("Unbekannte Id.", err=True)
+        typer.echo(tr("Unbekannte Id."), err=True)
         raise typer.Exit(code=1) from None
-    state = "angeheftet" if row["pinned"] else "gelöst"
-    typer.echo(f"{memory_id} {state}.")
+    typer.echo(tr("{id} angeheftet." if row["pinned"] else "{id} gelöst.", id=memory_id))
 
 
 @app.command()
 def note(
-    text: str = typer.Argument(..., help="Arbeitssnotiz. '-' liest stdin."),
+    text: str = typer.Argument(..., help="Arbeitsnotiz. '-' liest von stdin."),
     scope: str | None = typer.Option(None, "--scope"),
 ) -> None:
     """Speichert eine Tagesnotiz. Dreaming kann sie später wörtlich befördern."""
@@ -215,22 +216,22 @@ def note(
     try:
         result = get_service().note(body, scope=scope, source="cli", detect=scope is None)
     except ValueError as exc:
-        typer.echo(str(exc), err=True)
+        typer.echo(tr_message(str(exc)), err=True)
         raise typer.Exit(code=1) from exc
     row = result["memories"][0] if result["memories"] else None
     if result["noop"]:
-        typer.echo("War schon gespeichert.")
+        typer.echo(tr("War schon gespeichert."))
     elif row:
         typer.echo(f"{row['id']}  daily  {row['scope']}")
     else:
-        typer.echo("Nichts gespeichert.")
+        typer.echo(tr("Nichts gespeichert."))
 
 
 @app.command()
 def dream(scope: str | None = typer.Option(None, "--scope")) -> None:
     """Fasst Duplikate zusammen und befördert Tagesnotizen, wenn eine KI an ist."""
     result = get_service().dream(scope)
-    typer.echo(result["message"])
+    typer.echo(tr_message(result["message"]))
     if not result["ok"]:
         raise typer.Exit(code=1)
 
@@ -249,17 +250,17 @@ def persona(
         typer.echo(service.brief(resolved if scope else None).get("card") or "")
         return
     if action != "set" or not slot:
-        typer.echo("Verwendung: memoryforge persona set identity|soul TEXT [--scope ...]", err=True)
+        typer.echo(tr("Verwendung: memoryforge persona set identity|soul TEXT [--scope ...]"), err=True)
         raise typer.Exit(code=1)
     try:
         row = service.set_persona(resolved, slot, text)
     except ValueError as exc:
-        typer.echo(str(exc), err=True)
+        typer.echo(tr_message(str(exc)), err=True)
         raise typer.Exit(code=1) from exc
     if row is None:
-        typer.echo(f"{slot} in {resolved} gelöscht.")
+        typer.echo(tr("{slot} in {scope} gelöscht.", slot=slot, scope=resolved))
     else:
-        typer.echo(f"{slot} in {resolved} gesetzt.")
+        typer.echo(tr("{slot} in {scope} gesetzt.", slot=slot, scope=resolved))
 
 
 @app.command()
@@ -275,7 +276,7 @@ def vault() -> None:
 def reembed() -> None:
     """Rechnet alle Vektoren mit dem lokalen Embedding-Modell neu."""
     count = get_service().reembed()
-    typer.echo(f"{count} Erinnerungen neu eingebettet.")
+    typer.echo(tr("{count} Erinnerungen neu eingebettet.", count=count))
 
 
 @app.command()
@@ -285,16 +286,16 @@ def scrub(
     """Sucht gespeicherte Secrets (auch in vergessenen Zeilen). Ohne --apply ändert es nichts."""
     result = get_service().scrub(apply=apply)
     if not result["found"]:
-        typer.echo("Keine Secrets gefunden.")
+        typer.echo(tr("Keine Secrets gefunden."))
         return
     for item in result["items"]:
         where = item["table"] if "slot" not in item else f"{item['table']}:{item['slot']}"
         typer.echo(f"{item['id']}  [{item['scope']}]  {where}")
     if apply:
-        typer.echo(f"{result['changed']} Texte geschwärzt, Vault neu geschrieben.")
-        typer.echo("Ältere Backups und Exporte enthalten die Werte weiterhin. Betroffene Keys rotieren.")
+        typer.echo(tr("{count} Texte geschwärzt, Vault neu geschrieben.", count=result["changed"]))
+        typer.echo(tr("Ältere Backups und Exporte enthalten die Werte weiterhin. Betroffene Keys rotieren."))
     else:
-        typer.echo(f"{result['found']} Texte enthalten Secrets. Schwärzen mit: memoryforge scrub --apply")
+        typer.echo(tr("{count} Texte enthalten Secrets. Schwärzen mit: memoryforge scrub --apply", count=result["found"]))
         raise typer.Exit(code=1)
 
 
@@ -317,20 +318,20 @@ def import_memories(path: Path = typer.Argument(..., help="memoryforge-memories.
     from memoryforge.service import MemoryError
 
     if not path.is_file():
-        typer.echo(f"Datei nicht gefunden: {path}", err=True)
+        typer.echo(tr("Datei nicht gefunden: {path}", path=path), err=True)
         raise typer.Exit(code=1)
     raw = path.read_bytes()
     if len(raw) > 2_000_000:
-        typer.echo("Die Datei ist größer als 2 MB.", err=True)
+        typer.echo(tr("Die Datei ist größer als 2 MB."), err=True)
         raise typer.Exit(code=1)
     try:
         payload = json.loads(raw.decode("utf-8"))
         result = get_service().import_rows(payload)
     except (UnicodeError, json.JSONDecodeError, MemoryError) as exc:
-        typer.echo(str(exc), err=True)
+        typer.echo(tr_message(str(exc)), err=True)
         raise typer.Exit(code=1) from exc
     reset()
-    typer.echo(f"{result['added']} übernommen, {result['skipped']} übersprungen.")
+    typer.echo(tr("{added} übernommen, {skipped} übersprungen.", added=result["added"], skipped=result["skipped"]))
 
 
 @app.command()
@@ -343,19 +344,23 @@ def doctor(
     cfg = load_config()
     service = get_service()
     host = _connect_host(cfg.server.host)
-    typer.echo(f"Version      {__version__}")
-    typer.echo(f"Konfiguration {cfg.path}")
-    typer.echo(f"Datenbank    {service.store.path}")
-    typer.echo(f"Vault        {service.store.path.parent / 'vault'}")
-    typer.echo(f"Erinnerungen {service.store.count_active()}")
     persona = service.persona_view("global")["global"]
-    voice = "gesetzt" if (persona.get("soul") or persona.get("identity")) else "leer"
-    typer.echo(f"Persona      global {voice}")
-    typer.echo(f"Embeddings   {service.embedder.name}")
-    typer.echo(f"KI           {'an' if cfg.llm.enabled else 'aus'}  {cfg.llm.provider}  {cfg.llm.model}")
-    typer.echo(f"API-Basis    {cfg.llm.base_url or '—'}")
-    typer.echo(f"Key          {'gesetzt' if cfg.llm.api_key else 'fehlt'}")
-    typer.echo(f"Dienst       {'läuft' if _healthy(cfg.server.host, cfg.server.port) else 'aus'}  http://{host}:{cfg.server.port}/")
+    running = _healthy(cfg.server.host, cfg.server.port)
+    rows = [
+        ("Version", __version__),
+        (tr("Konfiguration"), cfg.path),
+        (tr("Datenbank"), service.store.path),
+        ("Vault", service.store.path.parent / "vault"),
+        (tr("Erinnerungen"), service.store.count_active()),
+        ("Persona", "global " + tr("gesetzt" if (persona.get("soul") or persona.get("identity")) else "leer")),
+        ("Embeddings", service.embedder.name),
+        (tr("KI"), f"{tr('an' if cfg.llm.enabled else 'aus')}  {cfg.llm.provider}  {cfg.llm.model}"),
+        (tr("API-Basis"), cfg.llm.base_url or "—"),
+        ("Key", tr("gesetzt" if cfg.llm.api_key else "fehlt")),
+        (tr("Dienst"), f"{tr('läuft' if running else 'aus')}  http://{host}:{cfg.server.port}/"),
+    ]
+    for label, value in rows:
+        typer.echo(f"{label:13} {value}")
     if not check:
         return
     from memoryforge.health import run_checks
@@ -363,9 +368,10 @@ def doctor(
     findings = run_checks(service, cfg)
     typer.echo("")
     for item in findings:
-        mark = "ok     " if item.level == "ok" else "PROBLEM"
-        typer.echo(f"{mark} {item.name:12} {item.message}")
-    if any(item.level != "ok" for item in findings):
+        mark = {"ok": "ok", "note": tr("Hinweis")}.get(item.level, "PROBLEM")
+        mark = f"{mark:7}"
+        typer.echo(f"{mark} {item.name:12} {tr_message(item.message)}")
+    if any(item.level == "problem" for item in findings):
         raise typer.Exit(code=1)
 
 
@@ -381,7 +387,7 @@ def backup(
     create_backup(dest, include_secrets=not without_secrets)
     typer.echo(f"Backup: {dest.resolve()}")
     if not without_secrets and load_config().llm.api_key:
-        typer.echo("Das ZIP enthält den API-Key im Klartext.")
+        typer.echo(tr("Das ZIP enthält den API-Key im Klartext."))
 
 
 @app.command()
@@ -396,8 +402,10 @@ def restore(archive: Path = typer.Argument(..., help="memoryforge-backup-....zip
     host, port = _service_address()
     if not _wait_stopped(host, port):
         typer.echo(
-            f"Der Dienst läuft noch auf {_connect_host(host)}:{port}. "
-            "Vor dem Restore stoppen: memoryforge stop, dann erneut versuchen.",
+            tr(
+                "Der Dienst läuft noch auf {address}. Vor dem Restore stoppen: memoryforge stop, dann erneut versuchen.",
+                address=f"{_connect_host(host)}:{port}",
+            ),
             err=True,
         )
         raise typer.Exit(code=1)
@@ -405,21 +413,21 @@ def restore(archive: Path = typer.Argument(..., help="memoryforge-backup-....zip
     try:
         info = restore_backup(archive)
     except (BackupError, ConfigError) as exc:
-        typer.echo(str(exc), err=True)
+        typer.echo(tr_message(str(exc)), err=True)
         raise typer.Exit(code=1) from exc
-    typer.echo(f"Wiederhergestellt: {info['config']}")
-    typer.echo(f"Datenbank: {info['memories_db']}")
+    typer.echo(tr("Wiederhergestellt: {path}", path=info["config"]))
+    typer.echo(tr("Datenbank: {path}", path=info["memories_db"]))
     from memoryforge.vault import rebuild
 
     reset()
     typer.echo(f"Vault: {rebuild(get_service().store)}")
     if info.get("warning"):
-        typer.echo(info["warning"])
+        typer.echo(tr_message(info["warning"]))
     if had_service:
         _start_user_service()
-        typer.echo("Dienst neu gestartet.")
+        typer.echo(tr("Dienst neu gestartet."))
     else:
-        typer.echo("Starte neu mit: memoryforge")
+        typer.echo(tr("Starte neu mit: memoryforge"))
 
 
 @config_app.command("show")
@@ -427,7 +435,7 @@ def config_show() -> None:
     """Zeigt die Konfiguration. Der API-Key ist maskiert."""
     cfg = load_config()
     data = cfg.masked()
-    typer.echo(f"Datei {cfg.path}")
+    typer.echo(tr("Datei {path}", path=cfg.path))
     for section, values in data.items():
         typer.echo(f"[{section}]")
         for key, value in values.items():
@@ -441,7 +449,7 @@ def config_set(key: str = typer.Argument(...), value: str = typer.Argument(...))
     try:
         set_value(cfg, key, value)
     except ValueError as exc:
-        typer.echo(str(exc), err=True)
+        typer.echo(tr_message(str(exc)), err=True)
         raise typer.Exit(code=1) from exc
     reset()
     shown = value
@@ -460,15 +468,15 @@ def config_models(
         try:
             rows = fetch_models(cfg.llm.provider, cfg.llm.base_url, cfg.llm.api_key)
         except ProviderError as exc:
-            typer.echo(str(exc), err=True)
+            typer.echo(tr_message(str(exc)), err=True)
             raise typer.Exit(code=1) from exc
         for row in rows:
             typer.echo(f"{row['id']:36}  {row['label']}")
-        typer.echo(f"{len(rows)} Modelle von {cfg.llm.provider}.")
+        typer.echo(tr("{count} Modelle von {provider}.", count=len(rows), provider=cfg.llm.provider))
         return
     for row in model_catalog():
         typer.echo(f"{row['provider']:14}  {row['id']:36}  {row['label']}")
-    typer.echo("Aktuelle Liste: memoryforge config models --live")
+    typer.echo(tr("Aktuelle Liste: memoryforge config models --live"))
 
 
 @app.command()
@@ -484,13 +492,13 @@ def connect(
     try:
         snippet = client_config(client, _executable_args(), url)
     except ValueError as exc:
-        typer.echo(str(exc), err=True)
+        typer.echo(tr_message(str(exc)), err=True)
         raise typer.Exit(code=1) from exc
-    typer.echo(f"# {snippet['where']}")
+    typer.echo(f"# {tr_message(snippet['where'])}")
     typer.echo(snippet["body"])
     if instructions:
         typer.echo("")
-        typer.echo("# Projekt-Anweisungen für den Agenten (AGENTS.md, CLAUDE.md, .cursor/rules):")
+        typer.echo(tr("# Projekt-Anweisungen für den Agenten (AGENTS.md, CLAUDE.md, .cursor/rules):"))
         typer.echo(AGENT_INSTRUCTIONS.rstrip())
 
 
@@ -520,7 +528,7 @@ def install_service() -> None:
             ),
             encoding="utf-8",
         )
-        typer.echo(f"Unit geschrieben: {unit}")
+        typer.echo(tr("Unit geschrieben: {path}", path=unit))
         subprocess.run(["systemctl", "--user", "daemon-reload"], check=False)
         subprocess.run(["systemctl", "--user", "enable", "--now", "memoryforge"], check=False)
         return
@@ -546,9 +554,9 @@ def install_service() -> None:
         )
         subprocess.run(["launchctl", "unload", str(plist)], check=False)
         subprocess.run(["launchctl", "load", str(plist)], check=False)
-        typer.echo(f"LaunchAgent geschrieben: {plist}")
+        typer.echo(tr("LaunchAgent geschrieben: {path}", path=plist))
         return
-    typer.echo("Automatischer Start ist hier nicht eingerichtet. Starte mit: memoryforge serve")
+    typer.echo(tr("Automatischer Start ist hier nicht eingerichtet. Starte mit: memoryforge serve"))
 
 
 def _executable_args() -> list[str]:
@@ -594,7 +602,7 @@ def _wait_healthy(host: str, port: int) -> bool:
         if _healthy(host, port):
             return True
         time.sleep(0.25)
-    typer.echo(f"Dienst nicht erreichbar. Log: {log_path()}", err=True)
+    typer.echo(tr("Dienst nicht erreichbar. Log: {path}", path=log_path()), err=True)
     return False
 
 
@@ -702,6 +710,44 @@ def _wait_stopped(host: str, port: int) -> bool:
 def _print_ready(host: str, port: int) -> None:
     shown = _connect_host(host)
     typer.echo(f"MemoryForge {__version__}  http://{shown}:{port}/")
-    reach = "nur dieser Rechner" if host in {"127.0.0.1", "localhost", "::1"} else "im Netz erreichbar, ohne Login"
-    typer.echo(f"MCP über HTTP ({reach}): http://{shown}:{port}/mcp")
-    typer.echo("MCP über stdio: memoryforge mcp  (erkennt das Git-Repo). Einrichten: memoryforge connect <client>")
+    reach = tr("nur dieser Rechner" if host in {"127.0.0.1", "localhost", "::1"} else "im Netz erreichbar, ohne Login")
+    typer.echo(tr("MCP über HTTP ({reach}): {url}", reach=reach, url=f"http://{shown}:{port}/mcp"))
+    typer.echo(tr("MCP über stdio: memoryforge mcp  (erkennt das Git-Repo). Einrichten: memoryforge connect <client>"))
+
+
+def localize_help(lang: str | None = None) -> None:
+    """Swap command and option help to ``lang`` (default: ``ui.lang``) before Typer builds the parser."""
+    from memoryforge.cli_text import EN, cli_lang
+
+    chosen = lang or cli_lang()
+
+    def pick(source: str | None) -> str | None:
+        if not source:
+            return source
+        return EN.get(source, source) if chosen == "en" else source
+
+    for typer_app in (app, config_app):
+        info = typer_app.info
+        source = getattr(info, "_mf_source_help", None) or info.help
+        info._mf_source_help = source
+        info.help = pick(source)
+        for command in typer_app.registered_commands:
+            source = getattr(command, "_mf_source_help", None) or command.help or (command.callback.__doc__ or "").strip()
+            command._mf_source_help = source
+            command.help = pick(source)
+            for parameter in inspect.signature(command.callback).parameters.values():
+                default = parameter.default
+                if isinstance(default, (typer.models.OptionInfo, typer.models.ArgumentInfo)) and default.help:
+                    source = getattr(default, "_mf_source_help", None) or default.help
+                    default._mf_source_help = source
+                    default.help = pick(source)
+    for group in app.registered_groups:
+        if group.typer_instance is config_app:
+            group.help = config_app.info.help
+
+
+
+def run() -> None:
+    """Console entry point: help in the configured language, then the CLI."""
+    localize_help()
+    app()

@@ -26,5 +26,5 @@ def test_restore_refuses_while_the_service_still_runs(monkeypatch, tmp_path):
 
     result = CliRunner().invoke(app, ["restore", str(tmp_path / "keep.zip")])
     assert result.exit_code == 1
-    assert "läuft noch" in result.output
+    assert "still runs" in result.output
     assert restored == []
