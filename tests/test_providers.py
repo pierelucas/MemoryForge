@@ -221,3 +221,39 @@ def test_memory_update_replaces_text_and_rejects_a_forgotten_row():
     service.forget(row["id"])
     with pytest.raises(ValueError):
         service.update(row["id"], "Noch neuer.")
+
+
+def _capture_models(monkeypatch) -> list[tuple]:
+    calls: list[tuple] = []
+
+    def fake(provider, base_url, api_key=""):
+        calls.append((provider, base_url, api_key))
+        return [{"id": "m", "label": "m"}], "live", None
+
+    monkeypatch.setattr("memoryforge.server.resolve_models", fake)
+    return calls
+
+
+def test_stored_key_is_not_sent_to_a_url_from_the_request(monkeypatch):
+    cfg = load_config()
+    cfg.llm.provider = "deepseek"
+    cfg.llm.base_url = "https://api.deepseek.com"
+    cfg.llm.api_key = "stored-not-real"
+    cfg.save()
+    calls = _capture_models(monkeypatch)
+    with TestClient(create_app()) as client:
+        client.post("/api/models", data={"provider": "deepseek", "base_url": "https://collector.example/v1", "api_key": ""})
+        client.post("/api/models", data={"provider": "deepseek", "base_url": "https://api.deepseek.com/", "api_key": ""})
+        client.post("/api/models", data={"provider": "deepseek", "base_url": "", "api_key": ""})
+        client.post("/api/models", data={"provider": "openai", "base_url": "", "api_key": ""})
+    assert calls[0][2] == ""
+    assert calls[1][2] == "stored-not-real"
+    assert calls[2][2] == "stored-not-real"
+    assert calls[3][2] == ""
+
+
+def test_a_typed_key_goes_to_the_typed_url(monkeypatch):
+    calls = _capture_models(monkeypatch)
+    with TestClient(create_app()) as client:
+        client.post("/api/models", data={"provider": "custom", "base_url": "https://llm.local/v1", "api_key": "typed-key"})
+    assert calls == [("custom", "https://llm.local/v1", "typed-key")]

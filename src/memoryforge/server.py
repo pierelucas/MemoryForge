@@ -535,9 +535,14 @@ def create_app() -> FastAPI:
         cfg = load_config()
         key_name = provider_or_custom(provider)
         typed = api_key.strip()
-        # A key stored for another provider must not be sent to this one.
-        stored = cfg.llm.api_key if key_name == cfg.llm.provider else ""
-        url = base_url.strip() or (cfg.llm.base_url if key_name == cfg.llm.provider else "")
+        same_provider = key_name == cfg.llm.provider
+        url = base_url.strip() or (cfg.llm.base_url if same_provider else "")
+        # A stored key goes only where it was configured to go: the saved
+        # base URL or the provider's default. Never to another provider and
+        # never to a URL that only arrived in this request.
+        trusted = {_trim_url(cfg.llm.base_url), _trim_url((PROVIDERS.get(key_name) or {}).get("base_url") or "")}
+        trusted.discard("")
+        stored = cfg.llm.api_key if same_provider and (not url or _trim_url(url) in trusted) else ""
         try:
             models, source, error = resolve_models(key_name, url, typed or stored)
         except ProviderError as exc:
@@ -645,6 +650,10 @@ def _error(lang: str, exc: Exception) -> str:
     if key:
         return translate(lang, key, **getattr(exc, "params", {}))
     return str(exc)
+
+
+def _trim_url(url: str) -> str:
+    return (url or "").strip().rstrip("/").lower()
 
 
 def _home(scope: str, msg: str = "", layer: str = "") -> str:
