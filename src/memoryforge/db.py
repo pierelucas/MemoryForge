@@ -121,7 +121,7 @@ def clamp_limit(limit: int, maximum: int = 200) -> int:
 
 class Store:
     def __init__(self, path: Path) -> None:
-        path.parent.mkdir(parents=True, exist_ok=True)
+        path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.path = path
         self._lock = threading.Lock()
         self.conn = sqlite3.connect(path, check_same_thread=False)

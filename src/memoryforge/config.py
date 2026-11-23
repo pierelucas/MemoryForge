@@ -75,10 +75,31 @@ class Config:
 
         path = Path(self.path) if self.path else config_path()
         ensure_dirs()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(tomli_w.dumps(self.to_dict()), encoding="utf-8")
-        os.chmod(path, 0o600)
+        path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        write_private(path, tomli_w.dumps(self.to_dict()))
         self.path = path
+
+
+def write_private(path, data: str | bytes) -> None:
+    """Write a file that is 0600 from its first byte, then swap it in atomically.
+
+    write_text followed by chmod left a window in which the API key was
+    readable with the process umask, often 0644.
+    """
+    from pathlib import Path
+
+    target = Path(path)
+    tmp = target.with_name(f".{target.name}.{os.getpid()}.tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        payload = data.encode("utf-8") if isinstance(data, str) else data
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(payload)
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, target)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
 
 
 def coerce_bool(value, default: bool = False) -> bool:

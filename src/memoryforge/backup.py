@@ -85,10 +85,9 @@ def restore_backup(archive_path: Path) -> dict:
     ensure_dirs()
     config_tmp = config_path().with_suffix(".toml.restore")
     db_tmp = db_path().with_suffix(".db.restore")
-    config_tmp.write_bytes(config_bytes)
-    db_tmp.write_bytes(db_bytes)
-    os.chmod(config_tmp, 0o600)
-    os.chmod(db_tmp, 0o600)
+    # The config may hold the API key: never let it exist with umask rights.
+    _write_new_private(config_tmp, config_bytes)
+    _write_new_private(db_tmp, db_bytes)
     # A stale WAL from the old database can be replayed onto the new file.
     for suffix in ("-wal", "-shm", "-journal"):
         db_path().with_name(db_path().name + suffix).unlink(missing_ok=True)
@@ -122,6 +121,14 @@ def restore_backup(archive_path: Path) -> dict:
         "warning": warning,
         "data_dir": str(data_dir()),
     }
+
+
+def _write_new_private(path: Path, payload: bytes) -> None:
+    path.unlink(missing_ok=True)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "wb") as handle:
+        handle.write(payload)
+    os.chmod(path, 0o600)
 
 
 def _config_text(include_secrets: bool) -> str:

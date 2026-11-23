@@ -43,5 +43,10 @@ def log_path() -> Path:
 
 
 def ensure_dirs() -> None:
-    config_dir().mkdir(parents=True, exist_ok=True)
-    data_dir().mkdir(parents=True, exist_ok=True)
+    """Create the config and data directories, private to this user.
+
+    The data directory holds the database, its WAL, and the vault, whose
+    folder names are repository names. Existing directories keep their mode.
+    """
+    config_dir().mkdir(parents=True, exist_ok=True, mode=0o700)
+    data_dir().mkdir(parents=True, exist_ok=True, mode=0o700)
