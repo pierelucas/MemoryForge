@@ -17,8 +17,8 @@ import typer
 
 from memoryforge import __version__
 from memoryforge.config import ConfigError, load_config, model_catalog, set_value
-from memoryforge.providers import ProviderError, fetch_models
 from memoryforge.paths import ensure_dirs, log_path, pid_path
+from memoryforge.providers import ProviderError, fetch_models
 from memoryforge.service import get_service, reset
 
 app = typer.Typer(add_completion=False, help="Lokales Gedächtnis für Coding-Agenten.", no_args_is_help=False)
@@ -246,7 +246,6 @@ def persona(
     service = get_service()
     resolved = scope or "global"
     if action == "show":
-        view = service.persona_view(resolved if scope else None)
         typer.echo(service.brief(resolved if scope else None).get("card") or "")
         return
     if action != "set" or not slot:

@@ -8,3 +8,4 @@ dist/
 *.zip
 .coverage
 htmlcov/
+.ruff_cache/

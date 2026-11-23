@@ -102,7 +102,7 @@ def cosine(left: list[float], right: list[float]) -> float:
     dot = 0.0
     left_norm = 0.0
     right_norm = 0.0
-    for a, b in zip(left, right):
+    for a, b in zip(left, right, strict=True):
         dot += a * b
         left_norm += a * a
         right_norm += b * b
@@ -755,6 +755,8 @@ def _active_scope(scope: str | None, include_global: bool, table: str = "") -> t
 
 
 def row_to_dict(row: sqlite3.Row) -> dict:
+    # sqlite3.Row has no key membership test; `in row` checks values.
+    keys = set(row.keys())
     return {
         "id": row["uuid"],
         "scope": row["scope"],
@@ -765,10 +767,10 @@ def row_to_dict(row: sqlite3.Row) -> dict:
         "pinned": bool(row["pinned"]),
         "forgotten": bool(row["forgotten"]),
         "superseded_by": row["superseded_by"],
-        "tier": row["tier"] if "tier" in row.keys() else "durable",
-        "recalls": int(row["recalls"]) if "recalls" in row.keys() and row["recalls"] is not None else 0,
-        "last_recalled_at": row["last_recalled_at"] if "last_recalled_at" in row.keys() else None,
-        "importance": int(row["importance"]) if "importance" in row.keys() and row["importance"] is not None else 5,
+        "tier": row["tier"] if "tier" in keys else "durable",
+        "recalls": int(row["recalls"]) if "recalls" in keys and row["recalls"] is not None else 0,
+        "last_recalled_at": row["last_recalled_at"] if "last_recalled_at" in keys else None,
+        "importance": int(row["importance"]) if "importance" in keys and row["importance"] is not None else 5,
         "created_at": row["created_at"],
         "updated_at": row["updated_at"],
     }

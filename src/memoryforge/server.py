@@ -15,8 +15,8 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from memoryforge import __version__
 from memoryforge.config import PROVIDERS, known_model, load_config, model_catalog
-from memoryforge.providers import ProviderError, provider_or_custom, resolve_models
 from memoryforge.i18n import kind_label, normalize_lang, translate
+from memoryforge.providers import ProviderError, provider_or_custom, resolve_models
 from memoryforge.scope import normalize_scope, scope_label, scope_path_label
 from memoryforge.service import get_service, seed_demo
 

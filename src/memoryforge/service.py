@@ -122,9 +122,8 @@ class MemoryService:
                     continue
                 stored.append(self._insert(text, scope, kind, source, confidence=0.8))
                 changed = True
-        if not changed and fallback:
-            if not self.store.find_exact(scope, fallback):
-                stored.append(self._insert(fallback, scope, "fact", source, confidence=0.6))
+        if not changed and fallback and not self.store.find_exact(scope, fallback):
+            stored.append(self._insert(fallback, scope, "fact", source, confidence=0.6))
         return stored
 
     def note(
@@ -600,7 +599,7 @@ class MemoryService:
         if not rows:
             return 0
         vectors = self.embedder.embed_many([row["text"] for row in rows])
-        for row, vector in zip(rows, vectors):
+        for row, vector in zip(rows, vectors, strict=True):
             self.store.set_embedding(row["id"], vector)
         return len(rows)
 

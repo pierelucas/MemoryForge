@@ -6,7 +6,7 @@ from typing import Any
 
 import httpx
 
-from memoryforge.config import Config, KINDS
+from memoryforge.config import KINDS, Config
 from memoryforge.providers import PROVIDERS, ProviderError, chat_completions_url, request_headers
 
 EXTRACT_SYSTEM = """You extract durable memories about a developer and their projects.

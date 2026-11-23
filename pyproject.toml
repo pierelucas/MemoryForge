@@ -20,7 +20,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "ruff>=0.6"]
 
 [project.scripts]
 memoryforge = "memoryforge.cli:app"
@@ -38,3 +38,15 @@ packages = ["src/memoryforge"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 120
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "SIM"]
+# B008: Typer declares options as call defaults by design.
+# E501: long user-facing strings stay on one line.
+# SIM103/SIM105/SIM108: explicit branches are the house style.
+ignore = ["B008", "E501", "SIM103", "SIM105", "SIM108"]
