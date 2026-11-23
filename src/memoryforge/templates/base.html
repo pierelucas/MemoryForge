@@ -4,14 +4,19 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}MemoryForge{% endblock %}</title>
-  <link rel="icon" href="/static/favicon.svg?v=5" type="image/svg+xml">
-  <link rel="stylesheet" href="/static/app.css?v=7">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0e0f12">
+  <link rel="icon" href="/static/favicon.ico?v=6" sizes="32x32">
+  <link rel="icon" href="/static/favicon.svg?v=6" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v=6">
+  <link rel="stylesheet" href="/static/app.css?v=10">
 </head>
 <body>
+  <a class="skip" href="#main">{{ t('nav.skip') }}</a>
   <div class="shell">
     <aside class="rail">
       <a class="mark" href="/">
-        <img class="mark-seal" src="/static/favicon.svg?v=5" alt="">
+        <img class="mark-seal" src="/static/logo-mark.svg?v=6" alt="" width="28" height="28">
         <span>MemoryForge</span>
       </a>
       <p class="rail-label">{{ t('nav.scopes') }}</p>
@@ -20,27 +25,27 @@
         {% for item in scopes %}
           {% if item.scope == 'global' %}{% set ns.global_count = item.count %}{% endif %}
         {% endfor %}
-        <a class="scope {% if not active %}is-active{% endif %}" href="/">
+        <a class="scope {% if not active %}is-active{% endif %}" href="/"{% if not active and not section %} aria-current="page"{% endif %}>
           <span>{{ t('nav.all') }}</span><em>{{ total }}</em>
         </a>
-        <a class="scope {% if active == 'global' %}is-active{% endif %}" href="/?scope=global">
+        <a class="scope {% if active == 'global' %}is-active{% endif %}" href="/?scope=global"{% if active == 'global' and not section %} aria-current="page"{% endif %}>
           <span>{{ t('nav.global') }}</span><em>{{ ns.global_count }}</em>
         </a>
         {% for item in scopes %}
           {% if item.scope != 'global' %}
-          <a class="scope {% if active == item.scope %}is-active{% endif %}" href="/?scope={{ item.scope | urlencode }}" title="{{ item.scope }}">
+          <a class="scope {% if active == item.scope %}is-active{% endif %}" href="/?scope={{ item.scope | urlencode }}" title="{{ item.scope }}"{% if active == item.scope and not section %} aria-current="page"{% endif %}>
             <span>{{ item.label }}</span><em>{{ item.count }}</em>
           </a>
           {% endif %}
         {% endfor %}
       </nav>
       <div class="rail-foot">
-        <a class="scope {% if section == 'persona' %}is-active{% endif %}" href="/persona?scope={{ (active if active and active != 'settings' else 'global') | urlencode }}">{{ t('nav.persona') }}</a>
-        <a class="scope {% if section == 'files' %}is-active{% endif %}" href="/files{% if active and active != 'settings' %}?scope={{ active | urlencode }}{% endif %}">{{ t('nav.files') }}</a>
-        <a class="scope {% if active == 'settings' %}is-active{% endif %}" href="/settings">{{ t('nav.settings') }}</a>
+        <a class="scope {% if section == 'persona' %}is-active{% endif %}"{% if section == 'persona' %} aria-current="page"{% endif %} href="/persona?scope={{ (active if active and active != 'settings' else 'global') | urlencode }}">{{ t('nav.persona') }}</a>
+        <a class="scope {% if section == 'files' %}is-active{% endif %}"{% if section == 'files' %} aria-current="page"{% endif %} href="/files{% if active and active != 'settings' %}?scope={{ active | urlencode }}{% endif %}">{{ t('nav.files') }}</a>
+        <a class="scope {% if active == 'settings' %}is-active{% endif %}"{% if active == 'settings' %} aria-current="page"{% endif %} href="/settings">{{ t('nav.settings') }}</a>
       </div>
     </aside>
-    <main class="page">
+    <main class="page" id="main" tabindex="-1">
       {% if msg %}<p class="banner" role="status">{{ msg }}</p>{% endif %}
       {% if err %}<p class="banner is-err" role="alert">{{ err }}</p>{% endif %}
       {% block main %}{% endblock %}

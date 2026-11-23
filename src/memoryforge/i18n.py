@@ -16,8 +16,11 @@ EN: dict[str, str] = {
     "nav.settings": "Settings",
     "nav.files": "Files",
     "nav.persona": "Persona",
+    "nav.skip": "Skip to content",
     # Index
     "index.title": "Memories · MemoryForge",
+    "index.count": "{count} shown",
+    "index.edit_text": "Memory text",
     "index.pinned": "Pinned",
     "index.pin": "Pin",
     "index.unpin": "Unpin",
@@ -184,8 +187,11 @@ DE: dict[str, str] = {
     "nav.settings": "Einstellungen",
     "nav.files": "Dateien",
     "nav.persona": "Persona",
+    "nav.skip": "Zum Inhalt springen",
     # Index
     "index.title": "Erinnerungen · MemoryForge",
+    "index.count": "{count} angezeigt",
+    "index.edit_text": "Text der Erinnerung",
     "index.pinned": "Angeheftet",
     "index.pin": "Anheften",
     "index.unpin": "Lösen",

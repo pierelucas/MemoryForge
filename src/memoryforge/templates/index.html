@@ -17,16 +17,16 @@
     <div class="actions">
       <form method="post" action="/memories/{{ row.id }}/pin">
         <input type="hidden" name="scope" value="{{ active }}">
-        <button type="submit">{{ t('index.unpin') if row.pinned else t('index.pin') }}</button>
+        <button type="submit" class="ghost">{{ t('index.unpin') if row.pinned else t('index.pin') }}<span class="sr">: {{ row.text | truncate(60) }}</span></button>
       </form>
-      <a href="/memories/{{ row.id }}/forget">{{ t('index.forget') }}</a>
+      <a href="/memories/{{ row.id }}/forget">{{ t('index.forget') }}<span class="sr">: {{ row.text | truncate(60) }}</span></a>
     </div>
   </div>
   <details>
-    <summary>{{ t('index.edit') }}</summary>
+    <summary>{{ t('index.edit') }}<span class="sr">: {{ row.text | truncate(60) }}</span></summary>
     <form method="post" action="/memories/{{ row.id }}">
       <input type="hidden" name="scope" value="{{ active }}">
-      <textarea name="text" rows="4">{{ row.text }}</textarea>
+      <textarea name="text" rows="4" aria-label="{{ t('index.edit_text') }}">{{ row.text }}</textarea>
       <label class="inline">
         {{ t('index.scope') }}
         <select name="memory_scope">
@@ -41,7 +41,7 @@
           {% endif %}
         </select>
       </label>
-      <input name="scope_custom" placeholder="project:github.com/owner/repo" spellcheck="false" autocomplete="off">
+      <input name="scope_custom" aria-label="{{ t('index.scope_name') }}" placeholder="project:github.com/owner/repo" spellcheck="false" autocomplete="off">
       <button type="submit">{{ t('index.save') }}</button>
     </form>
   </details>
@@ -62,7 +62,8 @@
       {% elif can_delete and active == 'global' %}
       <a class="danger" href="/scopes/reset">{{ t('index.reset_scope') }}</a>
       {% endif %}
-      <p class="count">{{ rows|length + (also|length if also else 0) }}</p>
+      {% set shown = rows|length + (also|length if also else 0) %}
+      <p class="count" title="{{ t('index.count', count=shown) }}"><span aria-hidden="true">{{ shown }}</span><span class="sr">{{ t('index.count', count=shown) }}</span></p>
     </div>
   </div>
   {% if q %}
@@ -101,7 +102,7 @@
     <input id="q" type="search" name="q" value="{{ q }}" placeholder="{{ t('index.search') }}" autocomplete="off">
     <kbd class="hint-key" aria-hidden="true">/</kbd>
   </div>
-  <button type="submit">{{ t('index.search') }}</button>
+  <button type="submit" class="ghost">{{ t('index.search') }}</button>
   {% if q %}
   <a class="text-link" href="/{% if active %}?scope={{ active | urlencode }}{% endif %}">{{ t('index.clear') }}</a>
   {% endif %}
@@ -175,5 +176,5 @@
   {% for row in also %}{{ card(row) }}{% endfor %}
 </section>
 {% endif %}
-<script src="/static/app.js?v=4"></script>
+<script src="/static/app.js?v=6"></script>
 {% endblock %}

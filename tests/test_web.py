@@ -329,3 +329,48 @@ def test_templates_have_no_inline_script_or_style_the_csp_would_block():
         assert " style=" not in text, template.name
         assert "<style" not in text, template.name
         assert not re.search(r"\son[a-z]+=", text), template.name
+
+
+def test_persona_and_files_pages_carry_no_scope_wide_delete():
+    service = get_service()
+    service.add("Port ist 4737.", scope="global")
+    service.add("Repo fact.", scope="project:github.com/acme/app")
+    with TestClient(create_app()) as client:
+        for path in ("/persona?scope=global", "/files?scope=global", "/persona?scope=project:github.com/acme/app"):
+            page = client.get(path).text
+            assert "/scopes/reset" not in page, path
+            assert "/scopes/forget" not in page, path
+        # The scope page keeps them, next to the scope it acts on.
+        assert "/scopes/reset" in client.get("/?scope=global").text
+        assert "/scopes/forget" in client.get("/?scope=project:github.com/acme/app").text
+
+
+def test_card_controls_are_labelled_for_screen_readers():
+    get_service().add("Prefer pnpm over npm.", scope="global")
+    with TestClient(create_app()) as client:
+        page = client.get("/?scope=global").text
+    assert 'href="#main"' in page and 'id="main"' in page
+    assert 'aria-current="page"' in page
+    assert 'aria-label="Memory text"' in page
+    assert '<span class="sr">: Prefer pnpm over npm.</span>' in page
+    assert "1 shown" in page
+
+
+def test_logo_and_favicons_are_served():
+    with TestClient(create_app()) as client:
+        page = client.get("/").text
+        for asset in ("/static/favicon.ico", "/static/favicon.svg", "/static/apple-touch-icon.png", "/static/logo-mark.svg"):
+            assert asset in page
+            assert client.get(asset).status_code == 200, asset
+
+
+def test_every_text_field_has_dark_field_styling():
+    import re
+    from pathlib import Path
+
+    import memoryforge
+
+    css = (Path(memoryforge.__file__).parent / "static" / "app.css").read_text(encoding="utf-8")
+    assert "color-scheme: dark" in css
+    field_rule = re.search(r"\n([^{}]*\.search input[^{]*)\{", css).group(1)
+    assert ".sheet textarea" in field_rule

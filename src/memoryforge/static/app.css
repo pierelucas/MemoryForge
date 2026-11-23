@@ -13,7 +13,16 @@
   font-display: swap;
 }
 
+@font-face {
+  font-family: "Fraunces";
+  src: url("/static/fonts/fraunces-600.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
+  color-scheme: dark;
   --bg: #0e0f12;
   --bg-glow: rgba(255, 122, 26, 0.08);
   --rail: rgba(18, 20, 25, 0.92);
@@ -31,6 +40,7 @@
   --danger: #ff8d7a;
   --ok: #d7e7cf;
   --sans: "Source Sans 3", "Segoe UI", sans-serif;
+  --display: "Fraunces", Georgia, serif;
   --shadow: 0 16px 40px rgba(0, 0, 0, 0.22);
   --radius: 14px;
 }
@@ -59,7 +69,22 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   height: 1px;
   overflow: hidden;
   clip: rect(0 0 0 0);
+  white-space: nowrap;
 }
+.skip {
+  position: absolute;
+  left: 12px;
+  top: -60px;
+  z-index: 10;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+  padding: 8px 14px;
+  border-radius: 8px;
+  text-decoration: none;
+}
+.skip:focus { top: 12px; }
+.page:focus { outline: none; }
 
 .shell {
   display: grid;
@@ -83,8 +108,10 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   gap: 10px;
   color: var(--text);
   text-decoration: none;
+  font-family: var(--display);
   font-weight: 600;
-  letter-spacing: -0.02em;
+  font-size: 1.08rem;
+  letter-spacing: -0.01em;
   padding: 4px 8px 8px;
 }
 .mark-seal {
@@ -130,9 +157,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 }
 .scope em {
   font-style: normal;
-  color: var(--faint);
+  color: var(--muted);
   font-size: 12px;
-  background: #2a2a2a;
+  background: var(--line);
   border-radius: 999px;
   min-width: 1.6em;
   text-align: center;
@@ -143,7 +170,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   color: var(--text);
   box-shadow: inset 2px 0 0 var(--accent);
 }
-.scope:hover, .text-btn:hover { background: #262626; color: var(--text); }
+.scope:hover, .text-btn:hover { background: rgba(255, 255, 255, 0.05); color: var(--text); }
 .scope.is-active:hover { background: var(--accent-dim); }
 .rail-foot {
   margin-top: auto;
@@ -209,7 +236,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   align-items: center;
   margin: 0 0 14px;
 }
-.search input, .composer textarea, .sheet input, .sheet select, details textarea, .inline input, .inline select {
+.search input, .composer textarea, .sheet input, .sheet select, .sheet textarea, details textarea, .inline input, .inline select {
   background: var(--card);
   border: 1px solid var(--line);
   border-radius: 10px;
@@ -217,7 +244,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   min-height: 42px;
 }
 .search input { width: 100%; padding-right: 36px; }
-.search input:focus, .composer textarea:focus, .sheet input:focus, .sheet select:focus, details textarea:focus, .inline input:focus, .inline select:focus {
+.search input:focus, .composer textarea:focus, .sheet input:focus, .sheet select:focus, .sheet textarea:focus, details textarea:focus, .inline input:focus, .inline select:focus {
   border-color: var(--accent);
   outline: none;
   box-shadow: 0 0 0 3px var(--accent-dim);
@@ -258,7 +285,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .composer { margin-bottom: 18px; }
 .sheet { margin-top: 14px; }
 .composer > label, .sheet label, .inline { color: var(--muted); font-size: 0.92rem; }
-.composer textarea, details textarea { resize: vertical; min-height: 84px; line-height: 1.45; width: 100%; }
+.composer textarea, .sheet textarea, details textarea { resize: vertical; min-height: 84px; line-height: 1.45; width: 100%; }
+::placeholder { color: var(--faint); opacity: 1; }
 .composer-row, .actions {
   display: flex;
   flex-wrap: wrap;
@@ -284,12 +312,12 @@ button, .ghost-link, a.danger {
   align-items: center;
   justify-content: center;
 }
-button[type="submit"]:not(.ghost):not(.danger):not(.text-btn), .search button {
+button[type="submit"]:not(.ghost):not(.danger):not(.text-btn) {
   background: var(--accent);
   color: var(--accent-ink);
   font-weight: 600;
 }
-button[type="submit"]:not(.ghost):not(.danger):not(.text-btn):hover, .search button:hover {
+button[type="submit"]:not(.ghost):not(.danger):not(.text-btn):hover {
   filter: brightness(1.06);
 }
 button.ghost, .actions button, .actions a, .ghost-link {
@@ -331,7 +359,7 @@ button.danger:hover, a.danger:hover {
   width: 42px;
   height: 24px;
   border-radius: 999px;
-  background: #3a3a3a;
+  background: var(--line-strong);
   position: relative;
   flex: 0 0 auto;
   margin-top: 2px;
@@ -406,7 +434,10 @@ details form { display: flex; flex-direction: column; gap: 8px; margin-top: 8px;
 .empty { color: var(--muted); margin: 8px 0 0; }
 
 @media (max-width: 800px) {
-  .shell { grid-template-columns: 1fr; }
+  /* minmax(0, …) lets the scrolling scope row shrink; 1fr kept its
+     min-content width and pushed the page sideways below ~370 px. */
+  .shell { grid-template-columns: minmax(0, 1fr); }
+  .rail, .page { min-width: 0; }
   .rail {
     position: sticky;
     top: 0;
@@ -565,6 +596,7 @@ details form { display: flex; flex-direction: column; gap: 8px; margin-top: 8px;
   .persona-grid { grid-template-columns: 1fr; }
 }
 
+.switch-ui::after { transition: transform 0.15s ease; }
 @media (prefers-reduced-motion: reduce) {
   .switch-ui::after, .card { transition: none; }
 }
