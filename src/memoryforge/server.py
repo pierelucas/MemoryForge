@@ -75,6 +75,54 @@ class _BrowserGuard:
         await self.app(scope, receive, send)
 
 
+CSP = (
+    "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+    "font-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; "
+    "base-uri 'none'; object-src 'none'"
+)
+_SECURITY_HEADERS = [
+    (b"x-content-type-options", b"nosniff"),
+    (b"x-frame-options", b"DENY"),
+    (b"referrer-policy", b"no-referrer"),
+    (b"cross-origin-opener-policy", b"same-origin"),
+]
+# FastAPI's API docs load Swagger UI from a CDN; a strict CSP would blank them.
+_CSP_EXEMPT = ("/mcp", "/docs", "/redoc", "/openapi.json")
+
+
+class _SecurityHeaders:
+    """Stop other sites from framing the notebook and pin its resources.
+
+    The Origin guard blocks cross-site form posts, but a click inside a
+    framed notebook is same-origin. frame-ancestors and X-Frame-Options stop
+    that clickjacking path; the CSP also limits scripts to /static.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        path = scope.get("path", "") if scope["type"] == "http" else ""
+        if scope["type"] != "http" or path.startswith("/mcp"):
+            await self.app(scope, receive, send)
+            return
+        with_csp = not path.startswith(_CSP_EXEMPT)
+
+        async def wrapped(message) -> None:
+            if message["type"] == "http.response.start":
+                headers = list(message.get("headers", []))
+                present = {key.lower() for key, _ in headers}
+                for key, value in _SECURITY_HEADERS:
+                    if key not in present:
+                        headers.append((key, value))
+                if with_csp and b"content-security-policy" not in present:
+                    headers.append((b"content-security-policy", CSP.encode("ascii")))
+                message = {**message, "headers": headers}
+            await send(message)
+
+        await self.app(scope, receive, wrapped)
+
+
 def _host_name(host: str) -> str:
     try:
         return (urlsplit("//" + host).hostname or "").lower()
@@ -156,6 +204,7 @@ def create_app() -> FastAPI:
     app = FastAPI(title="MemoryForge", version=__version__, lifespan=lifespan)
     app.add_middleware(_McpSlash)
     app.add_middleware(_BrowserGuard, bind_host=bind)
+    app.add_middleware(_SecurityHeaders)
     app.mount("/static", StaticFiles(directory=str(PACKAGE / "static")), name="static")
     app.mount("/mcp", mcp_http)
 

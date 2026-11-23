@@ -299,3 +299,33 @@ def test_global_scope_can_be_reset_but_not_deleted():
 
         assert scope_dir("global").is_dir()
         assert client.get("/?scope=global").status_code == 200
+
+
+def test_notebook_pages_send_security_headers():
+    from memoryforge.server import CSP
+
+    with TestClient(create_app()) as client:
+        for path in ("/", "/settings", "/persona", "/files", "/static/app.css", "/api/health"):
+            response = client.get(path)
+            assert response.status_code == 200, path
+            assert response.headers["x-frame-options"] == "DENY"
+            assert response.headers["x-content-type-options"] == "nosniff"
+            assert response.headers["referrer-policy"] == "no-referrer"
+            assert response.headers["content-security-policy"] == CSP
+        assert "frame-ancestors 'none'" in CSP
+        assert "'unsafe-inline'" not in CSP
+
+
+def test_templates_have_no_inline_script_or_style_the_csp_would_block():
+    import re
+    from pathlib import Path
+
+    import memoryforge
+
+    folder = Path(memoryforge.__file__).parent / "templates"
+    for template in folder.glob("*.html"):
+        text = template.read_text(encoding="utf-8")
+        assert not re.search(r"<script(?![^>]*\bsrc=)[^>]*>", text), template.name
+        assert " style=" not in text, template.name
+        assert "<style" not in text, template.name
+        assert not re.search(r"\son[a-z]+=", text), template.name
