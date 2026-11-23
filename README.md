@@ -1,16 +1,85 @@
-# MemoryForge
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg">
+    <img src="docs/assets/logo-light.svg" alt="MemoryForge" width="360">
+  </picture>
+</p>
 
-Local memory for coding agents. OpenCode, Cursor, Claude Code, and any other MCP client read and write the same short facts. The data is one SQLite file on your machine. A language model is optional, and search never calls one.
+<p align="center">
+  <strong>Local memory for coding agents.</strong><br>
+  OpenCode, Cursor, Claude Code, and any other MCP client read and write the same short facts.<br>
+  One SQLite file on your machine. No account, no cloud, no model needed to search.
+</p>
 
-The notebook UI is in English by default; German is a switch in **Settings**. [Deutsche Anleitung](README.de.md).
+<p align="center">
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-ff7a1a"></a>
+  <img alt="Python 3.10+" src="https://img.shields.io/badge/python-3.10%2B-3776ab">
+  <img alt="MCP: stdio and HTTP" src="https://img.shields.io/badge/MCP-stdio%20%7C%20HTTP-14161b">
+</p>
 
-## What it stores
+<p align="center"><a href="README.de.md">Deutsche Anleitung</a></p>
 
-Short facts that should still be true next week: a preference, a decision, a convention, a lesson from a bug. Not chat logs, not the current task, not secrets.
+![Search inside one repository: two matches, the pinned global preference first](docs/screenshots/search.png)
 
-The file layout follows OpenClaw and Claude Code:
+## Why
 
-| Layer | File | Search |
+Agents forget everything between sessions. You repeat the same preferences, the same port, the same "we use pnpm here". MemoryForge keeps those facts in one local place and hands them to every agent at session start, scoped to the repository you are in.
+
+It stores short facts that should still be true next week: a preference, a decision, a convention, a lesson from a bug. Not chat logs, not the current task, not secrets.
+
+## Features
+
+- **One memory for every agent.** stdio and HTTP MCP with nine tools; the CLI and the notebook use the same database.
+- **Scopes per repository.** `global` facts follow you everywhere, `project:host/owner/repo` facts stay in their repo. The scope is read from `git remote get-url origin`.
+- **Local hybrid search.** Embeddings (`BAAI/bge-small-en-v1.5` via fastembed) plus SQLite FTS5. Weak vector-only hits are dropped, so an unrelated query returns nothing instead of everything.
+- **Session card.** `memory_brief` returns persona, directives, pinned and recent facts as one block an agent reads first.
+- **Readable vault.** A Markdown projection (`USER.md`, `MEMORY.md`, daily notes, `DREAMS.md`) in the layout of OpenClaw and Claude Code.
+- **Secrets stay out.** Common key and token formats are redacted before anything is stored; `memoryforge scrub` cleans data written by older versions.
+- **Optional model.** Off by default. When on, it condenses long notes and merges duplicates ("dreaming"). It never invents facts and never runs during search.
+- **Move machines with one zip.** Backup and restore with checks against path tricks and unknown formats.
+- **Notebook UI** in English or German, keyboard friendly, works on a phone.
+
+## Quickstart
+
+Requirements: Python 3.10+, [uv](https://docs.astral.sh/uv/), Git for project scopes.
+
+```bash
+git clone https://github.com/pierelucas/MemoryForge.git
+cd MemoryForge
+./install.sh                 # installs uv if missing, then the memoryforge command
+memoryforge                  # starts the local service and prints the URL
+```
+
+Connect your agent. `connect` prints a ready config and the instructions to paste into your project rules. It writes no files.
+
+```bash
+memoryforge connect opencode   # or: cursor, claude, http
+```
+
+Store and find a first fact:
+
+```bash
+memoryforge add "Prefer pnpm over npm."
+memoryforge search "package manager"
+```
+
+The notebook runs at <http://127.0.0.1:4737/>. `./install.sh --yes --service` also installs a login service (systemd on Linux, launchd on macOS). On Windows, run `memoryforge serve` in the foreground. To keep the Linux service running without a login, run `loginctl enable-linger "$USER"` once.
+
+## How it works
+
+```mermaid
+flowchart LR
+  A[Agent via MCP<br/>stdio or HTTP] --> S
+  C[CLI] --> S
+  N[Notebook<br/>FastAPI + Jinja] --> S
+  S[MemoryService<br/>redact · scope · rank] --> D[(SQLite<br/>FTS5 + vectors)]
+  S -. optional .-> L[OpenAI-compatible model]
+  D --> V[Markdown vault<br/>projection, read-only]
+```
+
+SQLite is the source of truth. The vault under the data directory is rewritten when a memory changes; editing a file does not change memory.
+
+| Layer | File | Role |
 |---|---|---|
 | Identity | `IDENTITY.md` | name, vibe, mark. Evergreen. Not a fact. |
 | Voice | `SOUL.md` | tone and boundaries. Project wins over global. |
@@ -18,8 +87,6 @@ The file layout follows OpenClaw and Claude Code:
 | Durable | `MEMORY.md` | evergreen facts, decisions, conventions, lessons |
 | Daily | `memory/YYYY-MM-DD.md` | working notes, 30-day half-life |
 | Review | `DREAMS.md` | dream diary, not searched, not injected |
-
-SQLite stays the source of truth. The Markdown vault is a projection under the data directory, rewritten when a memory changes. Editing a file does not change memory.
 
 Each fact has a scope.
 
@@ -38,134 +105,17 @@ If you omit the scope, the CLI and a stdio MCP session run `git remote get-url o
 | `https://github.com/owner/repo.git` | same |
 | no git, or no `origin` | `global` |
 
-The HTTP server cannot see your repo. Pass `scope` yourself. It binds to `127.0.0.1` unless you change that.
+The HTTP server cannot see your repo. Pass `scope` yourself.
 
-## What it does not do
+Search combines cosine similarity (72 %) and BM25 full text (28 %), weighted by importance and, for daily notes, by age. A keyword hit always counts; a hit that only the vector index found must clear a similarity floor and stay close to the best hit. Without `fastembed`, a hash embedder plus full text keeps search working with weaker recall; that mode is meant for tests and offline machines.
 
-No account, no hosted vector database. Search and embeddings stay local. Strings that look like secrets (`api_key=…`, `sk-…`, `ghp_…`, private keys) are redacted before they are stored. Do not put secrets in memory anyway.
+## Agents and MCP
 
-Dreaming does not invent facts. With the model off, it changes nothing. With the model on, a sweep has three phases: light (stage near-duplicates), REM (a review sentence, marked as reflection), and deep (merge duplicates, promote a qualified daily note verbatim into `MEMORY.md` or `USER.md`). The diary lands in `DREAMS.md`.
-
-## Requirements
-
-- Python 3.10+
-- [uv](https://docs.astral.sh/uv/)
-- Git, if you want project scopes detected for you
-- optional: an API key for DeepSeek, OpenCode Go, or another OpenAI-compatible API
-
-The first real embedding downloads `BAAI/bge-small-en-v1.5` into the local cache. Without `fastembed`, search still works, using a hash embedder plus full text. That mode is for tests and for machines where the model download is not wanted. Recall is weaker.
-
-## Install
+stdio is the one to use: the client starts the process in the project directory, MemoryForge reads `origin`, and both sides use the same database as the notebook.
 
 ```bash
-git clone https://github.com/pierelucas/MemoryForge.git
-cd MemoryForge
-./install.sh
+memoryforge connect opencode
 ```
-
-The script installs `uv` if it is missing, then installs the `memoryforge` command. In a terminal it asks whether to configure a model now. `--yes` skips the questions.
-
-```bash
-./install.sh --yes --service
-```
-
-`--service` installs a user service: systemd on Linux, launchd on macOS. On Windows, run `memoryforge serve` in the foreground. The service starts at login. To keep it running without a login, run `loginctl enable-linger "$USER"` once.
-
-| | |
-|---|---|
-| Config | `~/.config/memoryforge/config.toml` (mode `0600`) |
-| Database | `~/.local/share/memoryforge/memory.db` |
-| Vault | `~/.local/share/memoryforge/vault/` |
-| Service log | `~/.local/share/memoryforge/serve.log` |
-
-`XDG_CONFIG_HOME` and `XDG_DATA_HOME` replace those roots.
-
-## Notebook
-
-```bash
-memoryforge            # start the server if it is down, print the URL
-memoryforge ui         # open the notebook
-memoryforge serve      # foreground
-memoryforge serve --detach
-memoryforge stop
-memoryforge doctor
-```
-
-Default URL: <http://127.0.0.1:4737/>
-
-The sidebar is the scope list. **All** shows everything. **Global** shows only global facts. **Persona** is the voice for that scope. Layer tabs split durable facts, daily notes, and the dream diary. **Files** shows the Markdown projection; editing it does not write back. A repository shows that repository, and underneath the global facts an agent would also see there. Search in a repository searches both. **Delete scope** on a project page removes that scope after a confirmation page: memories, dreams, persona, and the vault files are deleted from the database and from disk. **All** is a view, not a scope. **Global** is a scope that stays. Neither can be deleted from the notebook, the CLI, or an agent. **Reset** clears Global and leaves the scope in place. An existing backup archive is not rewritten.
-
-**Remember** stores one fact in the scope selected above the button. **Other scope** is for a scope that does not exist yet. A git URL in that field is normalized. `/` focuses search. Ctrl+Enter or Cmd+Enter submits the note you are typing.
-
-**Pin** keeps a fact on the session card (`memory_brief`). **Forget** hides a fact from search, the list, and MCP. The row stays in the file. **Edit** replaces the text and refreshes the embedding, and its scope select moves the fact to another scope or to a new name. A move into a scope that already holds the same text is rejected. The form does not set a kind. With the model off, UI notes are stored as `fact`. With the model on, a longer note may be split or classified.
-
-**Settings** holds the AI options, the language (English or German), the check and dream buttons, and the backup download with and without the key.
-
-`autostart` in the config only records the wish. Login startup comes from `memoryforge install-service` or `./install.sh --service`.
-
-## Model
-
-Off is the default. `add` then stores the text as written, unless that exact text already exists in the scope.
-
-On: one short sentence with no close neighbor is still stored as written. Longer notes, and notes that sit next to a similar fact, go to the model. If the API fails, the original text is stored anyway.
-
-Search does not call the API.
-
-The provider list includes DeepSeek, OpenCode Go, OpenAI, OpenRouter, xAI, Groq, Mistral, Gemini, Cerebras, Together, Fireworks, Moonshot, DashScope, GitHub Models, Hugging Face, NVIDIA, Ollama, LM Studio, and any other OpenAI-compatible API.
-
-Choosing a provider fills the API base. If a key is already stored, or you paste one, the model menu loads that provider's ids. OpenCode Go and OpenRouter publish their catalogs, so those load without a key. Ollama and LM Studio need no key. A filled custom id still wins. `memoryforge config set llm.provider openai` also replaces a default base URL; a URL you typed yourself stays.
-
-```bash
-memoryforge config models
-memoryforge config models --live
-memoryforge config set llm.enabled true
-memoryforge config set llm.provider opencode-go
-memoryforge config set llm.model glm-5.3-flash
-memoryforge config set llm.api_key sk-...
-memoryforge config set llm.thinking false
-memoryforge config set ui.lang de
-memoryforge config show
-```
-
-`config show` masks the key. Leave thinking off for extraction.
-
-The embedding model is not this menu. It stays `BAAI/bge-small-en-v1.5` on disk. Changing the chat model does not touch old vectors. Changing the embedding model does: run `memoryforge reembed` afterwards.
-
-```bash
-memoryforge dream
-memoryforge dream --scope global
-memoryforge note "Heute den Port geprüft."
-memoryforge vault
-```
-
-`note` writes a daily note and does not call the model. `vault` rewrites the Markdown projection. `memoryforge restore` rewrites it too, so an old vault cannot outlive the restored database.
-
-## CLI
-
-```bash
-memoryforge persona set soul "Be precise. No filler." --scope global
-memoryforge note "Heute den Port geprüft."
-memoryforge add "Bevorzuge pnpm statt npm."
-memoryforge add --scope global "Antworten dürfen Deutsch sein."
-memoryforge add --scope project:github.com/pierelucas/MemoryForge "Port der UI ist 4737."
-echo "ein Fakt" | memoryforge add -
-memoryforge search "package manager"
-memoryforge search "port" --scope global
-memoryforge list
-memoryforge list --scope global
-memoryforge pin <id>
-memoryforge pin <id> --off
-memoryforge forget <id>
-memoryforge export -o memories.json
-memoryforge import memories.json
-memoryforge doctor
-```
-
-## OpenCode
-
-stdio is the one to use. OpenCode starts the process in the project directory, MemoryForge reads `origin`, and both sides use the same database as the notebook.
-
-`~/.config/opencode/opencode.json` (OpenCode 2), or the project config:
 
 ```json
 {
@@ -181,21 +131,9 @@ stdio is the one to use. OpenCode starts the process in the project directory, M
 }
 ```
 
-Older configs, without `servers`:
+`connect` prints the command with absolute paths, so GUI apps without your shell `PATH` find it. Older OpenCode configs use `"mcp": {"memoryforge": {"type": "local", "command": [...], "enabled": true}}` without `servers`.
 
-```json
-{
-  "mcp": {
-    "memoryforge": {
-      "type": "local",
-      "command": ["memoryforge", "mcp"],
-      "enabled": true
-    }
-  }
-}
-```
-
-The tools do nothing if the agent never calls them. Put this in the project instructions:
+The tools do nothing if the agent never calls them. Put this in the project instructions (`AGENTS.md`, `CLAUDE.md`, `.cursor/rules`):
 
 ```text
 At session start call memory_brief. Read card first. Pass scope project:<host/owner/repo> when you know the git remote, otherwise omit it.
@@ -206,7 +144,6 @@ Call memory_note for a working note that should stay in memory/YYYY-MM-DD.md unt
 When a stored fact changed and you know its id, call memory_update instead of adding a second copy.
 Do not store secrets, tokens, or ephemeral task state.
 Do not edit the vault files. They are a projection. SQLite is the source of truth. DREAMS.md is review only.
-Deleting a project scope in the notebook removes that scope from the database and from disk, including forgotten rows, dreams, persona, and vault files. All is a view, not a scope. Global is a scope that stays. Neither can be deleted from the notebook, the CLI, or an agent. Reset clears Global and leaves the scope in place. Forgetting one memory still only hides that row. An existing backup is not rewritten.
 ```
 
 | Tool | Use |
@@ -221,15 +158,63 @@ Deleting a project scope in the notebook removes that scope from the database an
 | `memory_pin` | pin or unpin |
 | `memory_forget` | hide a row |
 
-Cursor, Claude Code, and other clients on this machine can use the same stdio command. A client that cannot start a process uses HTTP, after `memoryforge` is running:
+A client that cannot start a process uses HTTP at `http://127.0.0.1:4737/mcp` (`memoryforge connect http`) after `memoryforge serve --detach`.
 
-```text
-http://127.0.0.1:4737/mcp
+## Notebook
+
+![The notebook for one repository: the composer, then its durable facts and daily notes](docs/screenshots/notebook.png)
+
+| | |
+|---|---|
+| **Sidebar** | the scope list. **All** shows everything, **Global** only global facts. |
+| **Layer tabs** | durable facts, daily notes, and the dream diary. |
+| **Remember** | stores one fact in the selected scope. **Other scope** creates a new one; a git URL is normalized. |
+| **Pin / Forget / Edit** | pin keeps a fact on the session card; forget hides it (the row stays); edit replaces the text and can move it to another scope. |
+| **Persona** | identity and voice per scope, with a live preview of the session card. |
+| **Files** | the Markdown projection. Read-only. |
+| **Settings** | model, language, connection test, dreaming, backup download. |
+
+Keys: `/` focuses search, Ctrl+Enter or Cmd+Enter submits the note you are typing.
+
+**Delete scope** on a project page removes that scope after a confirmation page: memories (also forgotten ones), dreams, persona, and vault files, from the database and from disk. **All** is a view, **Global** a scope that stays; neither can be deleted. **Reset** on the Global page clears Global. Existing backups are not rewritten.
+
+<p align="center"><img src="docs/screenshots/mobile.png" alt="The notebook on a phone" width="300"></p>
+
+## CLI
+
+```bash
+memoryforge                       # start the service if it is down, print the URL
+memoryforge ui                    # open the notebook
+memoryforge serve [--detach]      # foreground or background
+memoryforge stop
+memoryforge connect opencode      # client config + agent instructions
+memoryforge doctor [--check]      # paths, counts; --check exits 1 on problems
+
+memoryforge add "Prefer pnpm over npm."
+memoryforge add --scope global "Answers may be in German."
+echo "a fact" | memoryforge add -
+memoryforge note "Checked the port today."      # daily note, no model call
+memoryforge search "package manager" [--scope global]
+memoryforge list [--scope global]
+memoryforge pin <id> [--off]
+memoryforge forget <id>
+memoryforge persona set soul "Be precise. No filler." --scope global
+
+memoryforge dream [--scope global]    # needs the model
+memoryforge vault                     # rewrite the Markdown projection
+memoryforge reembed                   # after changing the embedding model
+memoryforge scrub [--apply]           # find and redact stored secrets
+memoryforge export -o memories.json
+memoryforge import memories.json
+memoryforge backup [--without-secrets] [-o file.zip]
+memoryforge restore file.zip
 ```
 
-There is no authentication on that port. Do not bind it to a shared network. On the default loopback bind the notebook rejects requests with a foreign `Host` header and form posts from another origin. `curl` and MCP clients that send no origin still work.
+CLI messages are in German; the notebook follows `ui.lang`.
 
-## Config
+## Configuration
+
+`~/.config/memoryforge/config.toml` (mode `0600`):
 
 ```toml
 [server]
@@ -253,73 +238,103 @@ model = "BAAI/bge-small-en-v1.5"
 lang = "en"
 ```
 
-`memoryforge config set section.field value`. Booleans: `true`, `false`, `ja`, `nein`, `an`, `aus`. `ui.lang` takes `en` or `de`; a missing or unknown value falls back to English.
+`memoryforge config set section.field value`, `memoryforge config show` (masks the key). Booleans: `true`, `false`, `ja`, `nein`, `an`, `aus`. `ui.lang` takes `en` or `de`.
+
+| Path | Default |
+|---|---|
+| Config | `~/.config/memoryforge/config.toml` |
+| Database | `~/.local/share/memoryforge/memory.db` |
+| Vault | `~/.local/share/memoryforge/vault/` |
+| Service log | `~/.local/share/memoryforge/serve.log` |
+
+| Variable | Effect |
+|---|---|
+| `XDG_CONFIG_HOME`, `XDG_DATA_HOME` | replace the roots above |
+| `MEMORYFORGE_CONFIG_DIR`, `MEMORYFORGE_DATA_DIR` | replace the two directories directly |
+| `MEMORYFORGE_EMBED=hash` | use the offline hash embedder |
+| `MEMORYFORGE_MCP_DETECT=0` | stdio MCP: do not read the git remote |
+
+### Model
+
+Off is the default; `add` then stores the text as written. On: a short sentence with no close neighbor is still stored as written. Longer notes, and notes that sit next to a similar fact, go to the model. If the API fails, the original text is stored anyway. Search never calls the API.
+
+Providers: DeepSeek, OpenCode Go, OpenAI, OpenRouter, xAI, Groq, Mistral, Gemini, Cerebras, Together, Fireworks, Moonshot, DashScope, GitHub Models, Hugging Face, NVIDIA, Ollama, LM Studio, and any other OpenAI-compatible API. Choosing a provider fills the API base; the model menu loads the provider's ids. OpenCode Go and OpenRouter publish their catalogs without a key, Ollama and LM Studio need none. A stored key is only sent to the saved API base or the provider's default. Leave `thinking` off for extraction.
+
+```bash
+memoryforge config models --live
+memoryforge config set llm.enabled true
+memoryforge config set llm.provider opencode-go
+memoryforge config set llm.api_key sk-...
+```
+
+
+Dreaming, with the model on, runs three phases: light (stage near-duplicates), REM (one review sentence, marked as reflection), deep (merge duplicates, promote a qualified daily note verbatim). The diary lands in `DREAMS.md`. With the model off, dreaming changes nothing.
+
+The embedding model is separate from the chat model. After changing `embed.model`, run `memoryforge reembed`; `doctor --check` reports vectors that do not match.
+
+## Security and privacy
+
+- **Local only by default.** The service binds to `127.0.0.1`. There is no authentication on that port; do not bind it to a shared network.
+- **Browser guard.** On loopback the notebook rejects foreign `Host` headers (DNS rebinding) and cross-site form posts. Pages send a strict Content-Security-Policy, `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `nosniff`, and `no-referrer`.
+- **Redaction before storage.** `api_key=…` and `*_TOKEN=…` style assignments, bearer headers, passwords in URLs, private keys, and token shapes of OpenAI, Anthropic, GitHub, GitLab, Slack, AWS, Google, Stripe, Hugging Face, npm, xAI, and JWTs. False positives are accepted on purpose. Do not put secrets in memory anyway.
+- **Clean up old data.** `memoryforge scrub` lists stored texts that the current rules would redact (ids only, never the text); `--apply` redacts them in place, including forgotten rows, dreams, and personas, and rewrites the database file so no old copy stays in free pages, the WAL, or the full-text index. Backups and exports made earlier still contain the values: rotate affected keys.
+- **Private files.** Config and backups are `0600`, new data directories `0700`. `doctor --check` reports loose permissions.
 
 ## Move to another machine
 
 ```bash
-memoryforge backup
+memoryforge backup                                # includes the API key
 memoryforge backup --without-secrets -o ~/merk.zip
 ```
 
-The zip contains three files, nothing else:
+The zip holds `manifest.json`, `config.toml`, and `memory.db` (an SQLite backup, not a live WAL). Program, model cache, and logs are not included. With the key, the archive holds it in plain text: do not send that file around.
 
-```text
-manifest.json    format version, time, embedding model
-config.toml      includes the API key, unless you passed --without-secrets
-memory.db        SQLite backup, not a live WAL
-```
-
-The program, the model cache, and logs are not in the zip. The key is plaintext in the archive, so you do not have to type it again. Do not send that file around. `--without-secrets` blanks the key.
-
-On the new machine, from a fresh clone:
+On the new machine:
 
 ```bash
 ./install.sh --restore memoryforge-backup-20261019-1504.zip
-```
-
-If the command is already installed:
-
-```bash
+# or, with the command already installed:
 memoryforge restore memoryforge-backup-20261019-1504.zip
-memoryforge
 ```
 
-Restore stops a running server first. Files land in the usual directories on **this** machine. Old home paths are not copied. If the embedding model in the manifest does not match the local config, restore says so. Run `memoryforge reembed`.
-
-A zip with extra paths or `..` is rejected. So is a format version this build does not know. Both checks happen before anything is overwritten.
-
-The notebook can download the same zip from **Settings** under **Move**: one button with the key, one without.
+Restore stops a running server first and writes to the usual directories on this machine. Archives with extra paths, `..`, or an unknown format version are rejected before anything is overwritten. Restore also rewrites the vault. If the embedding model differs, run `memoryforge reembed`. The notebook offers the same zip under **Settings → Move**.
 
 ## Uninstall
 
 ```bash
-./uninstall.sh            # remove the service and command, keep the data
+./uninstall.sh            # remove the service and the command, keep the data
 ./uninstall.sh --purge    # also remove config and database
 ```
 
-The script stops the service, disables the systemd unit, removes the macOS LaunchAgent, and uninstalls the command. It leaves `uv` installed. The OpenCode configuration is not touched; remove the `memoryforge` entry there or under `/mcps`.
-
-By hand:
-
-```bash
-memoryforge stop
-uv tool uninstall memoryforge
-rm -rf ~/.config/memoryforge ~/.local/share/memoryforge
-```
-
-On Linux, also `systemctl --user disable --now memoryforge` and delete `~/.config/systemd/user/memoryforge.service`. On macOS, `launchctl unload` the agent `~/Library/LaunchAgents/com.memoryforge.plist`.
+The script leaves `uv` and your agent configs untouched; remove the `memoryforge` entry there yourself. By hand: `memoryforge stop`, `uv tool uninstall memoryforge`, `rm -rf ~/.config/memoryforge ~/.local/share/memoryforge`, and on Linux `systemctl --user disable --now memoryforge`.
 
 ## Development
 
 ```bash
 uv venv
 uv pip install -e ".[dev]"
-pytest
+pytest                       # forces the hash embedder, never touches your real data
+ruff check src tests scripts
+uv build
 memoryforge serve
 ```
 
-Tests force the hash embedder (`MEMORYFORGE_EMBED=hash`) and do not touch your real database.
+| Path | Contents |
+|---|---|
+| `src/memoryforge/` | package: `cli.py`, `service.py`, `db.py`, `server.py`, `mcp_server.py`, `vault.py`, `safety.py`, `health.py`, `connect.py` |
+| `src/memoryforge/templates/`, `static/` | notebook (Jinja, plain CSS and JS, no build step) |
+| `tests/` | pytest suite |
+| `docs/assets/` | logo (SVG, PNG); rebuild the SVGs with `scripts/build_logo.py` |
+| `.github/workflows/ci.yml` | ruff, shellcheck, pytest on Python 3.10–3.13, build |
+
+## Roadmap
+
+Ideas, not promises:
+
+- Make `fastembed` an optional extra so a minimal install skips onnxruntime.
+- An English CLI that follows `ui.lang`, like the notebook.
+- Normalize old scope names in dreams and personas, not only in memories.
+- Optional token for the HTTP port, for setups that cannot stay on loopback.
 
 ## License
 
