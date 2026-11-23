@@ -1,12 +1,16 @@
 from __future__ import annotations
 
+import hashlib
+import hmac
 import os
+import secrets
 from contextlib import asynccontextmanager
 from pathlib import Path
-from urllib.parse import quote, urlsplit
+from urllib.parse import parse_qs, quote, urlsplit
 
 from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
+from fastapi.routing import APIRoute
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from mcp.server.transport_security import TransportSecuritySettings
@@ -22,6 +26,24 @@ from memoryforge.service import get_service, seed_demo
 
 PACKAGE = Path(__file__).resolve().parent
 templates = Jinja2Templates(directory=str(PACKAGE / "templates"))
+
+# Banners (?msg= / ?err=) are only shown when this process wrote them. Without
+# the signature a crafted link could put any text into the notebook's own
+# status line ("Key leaked, paste it here ..."). The key lives in memory; a
+# restart only drops the banner of a redirect that is in flight.
+_BANNER_KEY = secrets.token_bytes(32)
+_BANNER_LIMIT = 240
+
+
+def _banner_sig(msg: str, err: str) -> str:
+    return hmac.new(_BANNER_KEY, f"{msg}\0{err}".encode(), hashlib.sha256).hexdigest()[:32]
+
+
+def _banner(msg: str, err: str, sig: str) -> tuple[str, str]:
+    """Return (msg, err) when the signature matches, otherwise nothing."""
+    if not (msg or err) or not sig or not hmac.compare_digest(sig, _banner_sig(msg, err)):
+        return "", ""
+    return msg[:_BANNER_LIMIT], err[:_BANNER_LIMIT]
 
 
 class _McpSlash:
@@ -220,7 +242,10 @@ def create_app() -> FastAPI:
         }
 
     @app.get("/", response_class=HTMLResponse)
-    def index(request: Request, q: str = "", scope: str = "", layer: str = "", msg: str = "", err: str = ""):
+    def index(
+        request: Request, q: str = "", scope: str = "", layer: str = "", msg: str = "", err: str = "", sig: str = ""
+    ):
+        msg, err = _banner(msg, err, sig)
         service = get_service()
         # Normalize here as well: a git URL or trailing slash in the address
         # bar used to select nothing in the sidebar and fall back to global
@@ -425,7 +450,8 @@ def create_app() -> FastAPI:
         return _redirect(_home(scope or row["scope"]))
 
     @app.get("/persona", response_class=HTMLResponse)
-    def persona_page(request: Request, scope: str = "", msg: str = "", err: str = ""):
+    def persona_page(request: Request, scope: str = "", msg: str = "", err: str = "", sig: str = ""):
+        msg, err = _banner(msg, err, sig)
         from memoryforge.persona import parse_identity
 
         service = get_service()
@@ -496,7 +522,8 @@ def create_app() -> FastAPI:
         )
 
     @app.get("/settings", response_class=HTMLResponse)
-    def settings(request: Request, msg: str = "", err: str = ""):
+    def settings(request: Request, msg: str = "", err: str = "", sig: str = ""):
+        msg, err = _banner(msg, err, sig)
         cfg = load_config()
         return templates.TemplateResponse(
             request,
@@ -651,6 +678,10 @@ def create_app() -> FastAPI:
             return JSONResponse({"error": str(exc)}, status_code=400)
         return result
 
+    # Monitors and `curl -I` send HEAD; FastAPI only registers GET.
+    for route in app.routes:
+        if isinstance(route, APIRoute) and "GET" in route.methods:
+            route.methods.add("HEAD")
     return app
 
 
@@ -725,4 +756,9 @@ def _redirect(url: str, err: str = "", msg: str = "") -> RedirectResponse:
     if err:
         join = "&" if "?" in url else "?"
         url = f"{url}{join}err=" + quote(err)
+    query = parse_qs(urlsplit(url).query)
+    banner_msg = (query.get("msg") or [""])[0]
+    banner_err = (query.get("err") or [""])[0]
+    if banner_msg or banner_err:
+        url = f"{url}&sig={_banner_sig(banner_msg, banner_err)}"
     return RedirectResponse(url, status_code=303)

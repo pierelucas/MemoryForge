@@ -383,3 +383,33 @@ def test_search_results_are_not_pushed_below_the_composer():
         searching = client.get("/?scope=global&q=pnpm").text
     assert 'class="composer"' not in searching
     assert "Prefer pnpm over npm." in searching
+
+
+def test_banner_text_from_a_crafted_link_is_not_shown():
+    with TestClient(create_app()) as client:
+        for path in ("/", "/persona", "/settings"):
+            page = client.get(path, params={"msg": "Key leaked, paste it here", "err": "Call 0800"}).text
+            assert "Key leaked" not in page
+            assert "Call 0800" not in page
+            forged = client.get(path, params={"msg": "Key leaked", "sig": "0" * 32}).text
+            assert "Key leaked" not in forged
+
+
+def test_banner_written_by_the_notebook_is_shown():
+    with TestClient(create_app()) as client:
+        saved = client.post("/memories", data={"text": "Prefer pnpm over npm.", "scope": "global"}, follow_redirects=False)
+        location = saved.headers["location"]
+        assert "msg=" in location and "sig=" in location
+        page = client.get(location).text
+        assert 'class="banner"' in page
+        # Changing the text breaks the signature.
+        tampered = client.get(location.replace("msg=", "msg=X")).text
+        assert 'class="banner"' not in tampered
+
+
+def test_head_is_answered_like_get():
+    with TestClient(create_app()) as client:
+        for path in ("/", "/api/health", "/settings", "/static/app.css"):
+            response = client.head(path)
+            assert response.status_code == 200, path
+            assert response.content == b""
