@@ -740,10 +740,24 @@ class Store:
                 pass
 
 
+# Function words match almost every note in an OR query. They are dropped
+# unless the query has nothing else.
+_STOPWORDS = frozenset(
+    """
+    a an and are as at be by do does for from how i if in is it its of on or so that the this to
+    was we were what when where which who why will with you your
+    am auf aus bei das dass dem den der des die ein eine einen einer es für hat ich im in ist
+    mit nicht oder sich sie sind und von was welche welcher welches wie wir wird zu zum zur
+    """.split()
+)
+
+
 def fts_query(text: str) -> str | None:
     tokens = re.findall(r"\w+", text, flags=re.UNICODE)
     if not tokens:
         return None
+    meaningful = [token for token in tokens if token.casefold() not in _STOPWORDS]
+    tokens = meaningful or tokens
     # Search the text column only. Without the column filter a query like
     # "github" or "fact" matches the scope and kind columns of every row.
     parts = ['text : "' + token.replace('"', "") + '"' for token in tokens[:12]]

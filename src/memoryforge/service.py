@@ -193,8 +193,16 @@ class MemoryService:
         if match:
             fts_scores = self.store.fts(match, resolved or None, include_global)
         ids = set(vector_scores) | set(fts_scores)
+        floor = float(getattr(self.embedder, "min_similarity", 0.0) or 0.0)
+        window = float(getattr(self.embedder, "similarity_window", 0.0) or 0.0)
+        if window and vector_scores:
+            floor = max(floor, max(vector_scores.values()) - window)
         ranked: list[tuple[float, str]] = []
         for memory_id in ids:
+            # A keyword hit always counts. A vector-only hit must be close
+            # enough to mean something, or every query matches every row.
+            if memory_id not in fts_scores and vector_scores.get(memory_id, 0.0) < floor:
+                continue
             score = 0.72 * vector_scores.get(memory_id, 0.0) + 0.28 * fts_scores.get(memory_id, 0.0)
             ranked.append((score, memory_id))
         ranked = [(score, memory_id) for score, memory_id in ranked if score > 0]

@@ -7,9 +7,21 @@ import re
 import sys
 import threading
 
+# Relevance for hits that only the vector index found: (floor, window).
+# floor: cosine below which the hit is noise. window: keep only hits within
+# this distance of the best vector hit (0 = off). BGE-small scores unrelated
+# text at 0.35-0.6, so without this every search returned every row. Measured
+# on a small mixed English/German sample; unknown models get no cutoff.
+SIMILARITY = {
+    "BAAI/bge-small-en-v1.5": (0.6, 0.08),
+}
+HASH_SIMILARITY = (0.35, 0.0)
+
 
 class Embedder:
     name = "base"
+    min_similarity = 0.0
+    similarity_window = 0.0
 
     def embed_many(self, texts: list[str]) -> list[list[float]]:
         raise NotImplementedError
@@ -20,6 +32,7 @@ class HashEmbedder(Embedder):
 
     name = "hash"
     dim = 64
+    min_similarity, similarity_window = HASH_SIMILARITY
 
     def embed_many(self, texts: list[str]) -> list[list[float]]:
         return [_hash_embed(text) for text in texts]
@@ -34,6 +47,18 @@ class FastEmbedder(Embedder):
         self._model = None
         self._fallback: HashEmbedder | None = None
         self._lock = threading.Lock()
+
+    @property
+    def min_similarity(self) -> float:
+        if self._fallback is not None:
+            return self._fallback.min_similarity
+        return SIMILARITY.get(self.model, (0.0, 0.0))[0]
+
+    @property
+    def similarity_window(self) -> float:
+        if self._fallback is not None:
+            return self._fallback.similarity_window
+        return SIMILARITY.get(self.model, (0.0, 0.0))[1]
 
     def embed_many(self, texts: list[str]) -> list[list[float]]:
         with self._lock:
