@@ -144,6 +144,16 @@ class Store:
         with self._lock:
             self.conn.close()
 
+    def __del__(self) -> None:
+        # A replaced service is not closed eagerly (see get_service); close
+        # its connection when it is collected instead of leaking it.
+        conn = getattr(self, "conn", None)
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:  # noqa: BLE001 — interpreter shutdown
+                pass
+
     def insert(
         self,
         *,

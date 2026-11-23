@@ -736,8 +736,10 @@ def get_service() -> MemoryService:
     )
     with _guard:
         if _service is None or key != _service_key:
-            if _service is not None:
-                _service.close()
+            # Do not close the previous instance here. A request on another
+            # thread may still hold it; closing made that request fail with
+            # "Cannot operate on a closed database". It is closed when the
+            # last reference goes away. reset() still closes explicitly.
             _service = MemoryService(cfg)
             _service_key = key
         return _service

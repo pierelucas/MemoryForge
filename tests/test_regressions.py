@@ -243,3 +243,19 @@ def test_mcp_reports_unknown_ids_instead_of_raising():
     content = result[1] if isinstance(result, tuple) else result
     text = content[0].text if isinstance(content, list) else str(content)
     assert "Unbekannte Id" in text
+
+
+def test_a_config_change_does_not_close_the_service_a_request_still_holds():
+    from memoryforge.config import load_config
+    from memoryforge.service import get_service
+
+    held = get_service()
+    held.add("Port ist 4737.", scope="global")
+    cfg = load_config()
+    cfg.ui.lang = "de"
+    cfg.save()
+    fresh = get_service()
+    assert fresh is not held
+    # The request that started before the save keeps working.
+    assert held.store.count_active() == 1
+    assert fresh.store.count_active() == 1
