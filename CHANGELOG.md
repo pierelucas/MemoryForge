@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Saving a persona, dreaming, and other form posts were rejected as cross-site. Browsers send `Origin: null` on a form post when the page uses `Referrer-Policy: no-referrer`. The guard now accepts `Sec-Fetch-Site: same-origin`, and the policy is `same-origin` so a form post carries the real origin. A foreign origin, including a bare `null` without that tag, is still rejected.
+
 ## [0.5.0] - 2026-11-23
 
 ### Added

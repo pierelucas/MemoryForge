@@ -279,7 +279,7 @@ Das Embedding-Modell ist vom Chatmodell getrennt. Nach einem Wechsel von `embed.
 ## Sicherheit und Datenschutz
 
 - **Standardmäßig nur lokal.** Der Dienst bindet an `127.0.0.1`. Der Port hat keine Anmeldung; nicht an ein geteiltes Netz binden.
-- **Browser-Schutz.** Auf Loopback lehnt das Notizbuch fremde `Host`-Header (DNS-Rebinding) und Formulare von fremden Seiten ab. Seiten senden eine strenge Content-Security-Policy, `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `nosniff` und `no-referrer`.
+- **Browser-Schutz.** Auf Loopback lehnt das Notizbuch fremde `Host`-Header (DNS-Rebinding) und Formulare von fremden Seiten ab. Seiten senden eine strenge Content-Security-Policy, `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `nosniff` und eine `same-origin`-Referrer-Policy (an andere Seiten geht nichts; `no-referrer` ließe Browser bei Formularen `Origin: null` senden).
 - **Schwärzen vor dem Speichern.** Zuweisungen wie `api_key=…` und `*_TOKEN=…`, Bearer-Header, Passwörter in URLs, private Keys sowie Token-Formate von OpenAI, Anthropic, GitHub, GitLab, Slack, AWS, Google, Stripe, Hugging Face, npm, xAI und JWTs. Falsche Treffer sind gewollt. Trotzdem keine Secrets hineingeben.
 - **Alte Daten bereinigen.** `memoryforge scrub` listet gespeicherte Texte, die die aktuellen Regeln schwärzen würden (nur IDs, nie den Text); `--apply` schwärzt sie an Ort und Stelle, auch vergessene Zeilen, Träume und Personas, und schreibt die Datenbankdatei neu, damit keine alte Kopie in freien Seiten, im WAL oder im Volltextindex bleibt. Frühere Backups und Exporte enthalten die Werte weiter: betroffene Keys rotieren.
 - **Private Dateien.** Konfiguration und Backups haben `0600`, neue Datenordner `0700`. `doctor --check` meldet zu offene Rechte.

@@ -279,7 +279,7 @@ The embedding model is separate from the chat model. After changing `embed.model
 ## Security and privacy
 
 - **Local only by default.** The service binds to `127.0.0.1`. There is no authentication on that port; do not bind it to a shared network.
-- **Browser guard.** On loopback the notebook rejects foreign `Host` headers (DNS rebinding) and cross-site form posts. Pages send a strict Content-Security-Policy, `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `nosniff`, and `no-referrer`.
+- **Browser guard.** On loopback the notebook rejects foreign `Host` headers (DNS rebinding) and cross-site form posts. Pages send a strict Content-Security-Policy, `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `nosniff`, and a `same-origin` referrer policy (nothing is sent to other sites; `no-referrer` would make browsers send `Origin: null` on form posts).
 - **Redaction before storage.** `api_key=…` and `*_TOKEN=…` style assignments, bearer headers, passwords in URLs, private keys, and token shapes of OpenAI, Anthropic, GitHub, GitLab, Slack, AWS, Google, Stripe, Hugging Face, npm, xAI, and JWTs. False positives are accepted on purpose. Do not put secrets in memory anyway.
 - **Clean up old data.** `memoryforge scrub` lists stored texts that the current rules would redact (ids only, never the text); `--apply` redacts them in place, including forgotten rows, dreams, and personas, and rewrites the database file so no old copy stays in free pages, the WAL, or the full-text index. Backups and exports made earlier still contain the values: rotate affected keys.
 - **Private files.** Config and backups are `0600`, new data directories `0700`. `doctor --check` reports loose permissions.

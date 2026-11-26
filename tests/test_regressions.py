@@ -200,6 +200,37 @@ def test_cross_site_post_is_rejected():
         assert allowed.status_code == 303
 
 
+def test_same_origin_form_post_with_null_origin_is_allowed():
+    # Referrer-Policy: no-referrer makes browsers send Origin: null on a
+    # form POST. Sec-Fetch-Site: same-origin is how they still mark it.
+    app = create_app()
+    with TestClient(app) as client:
+        persona = client.post(
+            "/persona",
+            data={"scope": "global", "name": "Heinrich", "vibe": "Direkt", "emoji": "", "soul": "Präzise."},
+            headers={"Origin": "null", "Sec-Fetch-Site": "same-origin"},
+            follow_redirects=False,
+        )
+        assert persona.status_code == 303
+        dream = client.post(
+            "/dream",
+            data={"scope": "global"},
+            headers={"Origin": "null", "Sec-Fetch-Site": "same-origin"},
+            follow_redirects=False,
+        )
+        assert dream.status_code == 303
+        opaque = client.post(
+            "/memories",
+            data={"text": "Sandbox.", "scope": "global"},
+            headers={"Origin": "null"},
+        )
+        assert opaque.status_code == 403
+        cross = client.post("/dream", data={"scope": "global"}, headers={"Sec-Fetch-Site": "cross-site"})
+        assert cross.status_code == 403
+        linked = client.get("/", headers={"Sec-Fetch-Site": "cross-site"})
+        assert linked.status_code == 200
+
+
 def test_restore_removes_stale_wal_and_keeps_permissions(tmp_path):
     cfg = load_config()
     service = _service(cfg)

@@ -310,7 +310,7 @@ def test_notebook_pages_send_security_headers():
             assert response.status_code == 200, path
             assert response.headers["x-frame-options"] == "DENY"
             assert response.headers["x-content-type-options"] == "nosniff"
-            assert response.headers["referrer-policy"] == "no-referrer"
+            assert response.headers["referrer-policy"] == "same-origin"
             assert response.headers["content-security-policy"] == CSP
         assert "frame-ancestors 'none'" in CSP
         assert "'unsafe-inline'" not in CSP

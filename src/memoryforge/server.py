@@ -69,7 +69,10 @@ class _BrowserGuard:
 
     curl, the MCP client, and other tools send no Origin header and keep
     working. A browser always sends one for a cross-site form POST, which is
-    the case this blocks.
+    the case this blocks. A same-origin form can still arrive with
+    ``Origin: null``: the Fetch standard requires that when the page's
+    referrer policy is ``no-referrer``. ``Sec-Fetch-Site: same-origin`` is
+    set by the browser and cannot be set from script, so that tag is enough.
     """
 
     def __init__(self, app: ASGIApp, bind_host: str) -> None:
@@ -84,14 +87,13 @@ class _BrowserGuard:
             key.decode("latin-1").lower(): value.decode("latin-1")
             for key, value in scope.get("headers", [])
         }
-        origin = headers.get("origin") or headers.get("referer")
         host = headers.get("host", "")
         # Always check the Host header on a loopback bind. A DNS-rebinding
         # request arrives with the attacker's hostname even without Origin.
         if self.local_only and not _host_allowed(host):
             await _plain(send, 421, "Invalid Host header")
             return
-        if origin and not _origin_matches(origin, host, scope.get("scheme", "http")):
+        if _cross_site(headers, host, scope.get("scheme", "http"), scope.get("method", "GET")):
             await _plain(send, 403, "Cross-site request rejected")
             return
         await self.app(scope, receive, send)
@@ -105,7 +107,10 @@ CSP = (
 _SECURITY_HEADERS = [
     (b"x-content-type-options", b"nosniff"),
     (b"x-frame-options", b"DENY"),
-    (b"referrer-policy", b"no-referrer"),
+    # same-origin still sends nothing to other sites. no-referrer would make
+    # browsers put Origin: null on form posts (Fetch: append a request origin
+    # header), which the guard would have to treat as a cross-site write.
+    (b"referrer-policy", b"same-origin"),
     (b"cross-origin-opener-policy", b"same-origin"),
 ]
 # FastAPI's API docs load Swagger UI from a CDN; a strict CSP would blank them.
@@ -161,6 +166,22 @@ def _host_port(host: str, default: int) -> int:
 
 def _host_allowed(host: str) -> bool:
     return _host_name(host) in _LOCAL_HOSTS
+
+
+def _cross_site(headers: dict[str, str], host: str, scheme: str, method: str) -> bool:
+    """True when a browser write is not from this notebook.
+
+    Missing ``Sec-Fetch-Site`` means a non-browser client. Those stay allowed
+    unless they send a foreign Origin. A cross-site GET with no Origin is a
+    link from another page, not a form post, and stays allowed.
+    """
+    site = headers.get("sec-fetch-site", "")
+    origin = headers.get("origin") or headers.get("referer") or ""
+    if site == "same-origin" and origin in {"", "null"}:
+        return False
+    if origin:
+        return not _origin_matches(origin, host, scheme)
+    return site in {"cross-site", "same-site"} and method.upper() not in _SAFE_METHODS
 
 
 def _origin_matches(origin: str, host: str, scheme: str = "http") -> bool:
