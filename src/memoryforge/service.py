@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import os
 import re
 import threading
@@ -49,7 +50,7 @@ class MemoryService:
     ) -> dict:
         cleaned = redact(text)
         if not cleaned:
-            raise ValueError("Leerer Text.")
+            raise MemoryError("error.empty_text", "Leerer Text.")
         resolved = normalize_scope(scope) if scope else ""
         if not resolved:
             resolved = detect_scope() if detect else "global"
@@ -137,7 +138,7 @@ class MemoryService:
         """Store a working note. Dreaming may promote it later. The text is not rewritten."""
         cleaned = redact(text)
         if not cleaned:
-            raise ValueError("Leerer Text.")
+            raise MemoryError("error.empty_text", "Leerer Text.")
         resolved = normalize_scope(scope) if scope else ""
         if not resolved:
             resolved = detect_scope() if detect else "global"
@@ -531,12 +532,12 @@ class MemoryService:
         return pairs, scanned
 
     def _sync(self, *scopes: str) -> None:
-        try:
-            from memoryforge.vault import write_scopes
+        from memoryforge.vault import write_scopes
 
+        try:
             write_scopes(self.store, list(scopes) if scopes else None)
         except OSError:
-            return
+            self._projection_failed()
 
     def _drop_projection(self, scope: str) -> None:
         """Remove the vault directory, then rewrite the index from what remains."""
@@ -544,11 +545,19 @@ class MemoryService:
 
         try:
             remove_scope(scope)
-        finally:
-            try:
-                write_index(self.store)
-            except OSError:
-                pass
+            write_index(self.store)
+        except OSError:
+            self._projection_failed()
+
+    def _projection_failed(self) -> None:
+        from memoryforge.vault import mark_projection_dirty
+
+        logger = logging.getLogger(__name__)
+        logger.warning("SQLite saved; Vault needs repair. Run 'memoryforge vault'.")
+        try:
+            mark_projection_dirty()
+        except OSError:
+            logger.warning("Could not save Vault repair marker.")
 
     def export_rows(self, scope: str | None = None) -> list[dict]:
         resolved = normalize_scope(scope) if scope else ""

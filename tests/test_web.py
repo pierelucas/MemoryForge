@@ -115,8 +115,8 @@ def test_moving_into_a_duplicate_is_rejected():
             data={"text": "Doppelt.", "scope": "global", "memory_scope": "project:github.com/acme/demo"},
             follow_redirects=False,
         )
-        assert rejected.status_code == 303
-        assert "err=" in rejected.headers["location"]
+        assert rejected.status_code == 422
+        assert f'aria-describedby="edit-error-{global_row["id"]}"' in rejected.text
         assert get_service().store.get(global_row["id"])["scope"] == "global"
 
 
@@ -132,8 +132,8 @@ def test_editing_into_a_duplicate_in_the_same_scope_is_rejected():
             data={"text": "Zwei.", "scope": "global", "memory_scope": "global"},
             follow_redirects=False,
         )
-        assert rejected.status_code == 303
-        assert "err=" in rejected.headers["location"]
+        assert rejected.status_code == 422
+        assert f'aria-describedby="edit-error-{first["id"]}">Zwei.</textarea>' in rejected.text
         assert get_service().store.get(first["id"])["text"] == "Eins."
 
 

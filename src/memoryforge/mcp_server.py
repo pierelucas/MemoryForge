@@ -6,6 +6,7 @@ import os
 from mcp.server.mcpserver import MCPServer
 
 from memoryforge import __version__
+from memoryforge.connect import AGENT_INSTRUCTIONS
 from memoryforge.scope import detect_scope, normalize_scope
 from memoryforge.service import get_service
 
@@ -13,15 +14,7 @@ from memoryforge.service import get_service
 def build_mcp() -> MCPServer:
     mcp = MCPServer(
         "MemoryForge",
-        instructions=(
-            "Local memory and persona. Read the session card from memory_brief before working. "
-            "Global persona applies everywhere. Project persona wins on conflict. "
-            "Call memory_add for a durable fact. Call memory_note for a daily note. "
-            "Call memory_persona_set when the user states a name, vibe, or voice. "
-            "Call memory_update when a stored fact changed and you know its id. "
-            "Do not store secrets or ephemeral task state. Do not edit vault files. "
-            "Pass scope as 'global' or 'project:host/owner/repo'."
-        ),
+        instructions=AGENT_INSTRUCTIONS,
         version=__version__,
     )
 

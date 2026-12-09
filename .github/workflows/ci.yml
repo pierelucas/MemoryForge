@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ['3.10', '3.12']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv venv --python "${{ matrix.python }}"
+      - run: uv pip install -e ".[dev]"
+      - run: .venv/bin/python -m pytest -q
+      - run: .venv/bin/ruff check src tests scripts browser_tests
+      - run: uv build
+      - name: Smoke-test the installed wheel
+        run: |
+          uv venv --python "${{ matrix.python }}" /tmp/memoryforge-wheel
+          uv pip install --python /tmp/memoryforge-wheel/bin/python dist/*.whl
+          /tmp/memoryforge-wheel/bin/memoryforge --help
+      - name: Check shell scripts
+        run: |
+          bash -n install.sh
+          bash -n uninstall.sh
+          shellcheck install.sh uninstall.sh
+
+  notebook:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv venv --python 3.12
+      - run: uv pip install -e ".[dev]" pytest playwright==1.65.3
+      - run: .venv/bin/playwright install --with-deps chromium
+      - run: npm install --prefix /tmp/memoryforge-axe --no-audit --no-fund axe-core@4.10.3
+      - run: .venv/bin/python -m pytest -q browser_tests
+        env:
+          MEMORYFORGE_AXE_JS: /tmp/memoryforge-axe/node_modules/axe-core/axe.min.js
+          MEMORYFORGE_SCREENSHOTS: /tmp/memoryforge-screenshots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: notebook-screenshots
+          path: /tmp/memoryforge-screenshots

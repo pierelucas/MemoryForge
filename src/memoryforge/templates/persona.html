@@ -28,20 +28,21 @@
       {{ t('persona.vibe') }}
       <input name="vibe" value="{{ identity.vibe }}" maxlength="160" autocomplete="off">
     </label>
-    <h2>{{ t('persona.soul') }}</h2>
-    <p class="hint">{{ t('persona.soul_hint') }}</p>
-    <textarea name="soul" rows="8" maxlength="2000" placeholder="{{ t('persona.soul_placeholder') }}">{{ soul }}</textarea>
+    <h2><label for="soul">{{ t('persona.soul') }}</label></h2>
+    <p class="hint" id="soul-help">{{ t('persona.soul_hint') }}</p>
+    <textarea id="soul" name="soul" aria-describedby="soul-help" rows="8" maxlength="2000" placeholder="{{ t('persona.soul_placeholder') }}">{{ soul }}</textarea>
     <div class="composer-row">
       <button type="submit">{{ t('persona.save') }}</button>
-      <button type="button" class="ghost" id="persona-starter">{{ t('persona.starter') }}</button>
+      <button type="button" class="ghost" id="persona-starter" hidden data-js-only data-example="{{ t('persona.example') }}">{{ t('persona.starter') }}</button>
     </div>
   </form>
 
   <aside class="sheet">
-    <h2>{{ t('persona.card') }}</h2>
+    <h2 id="persona-card-label">{{ t('persona.card') }}</h2>
     <p class="hint">{{ t('persona.card_hint') }}</p>
-    <pre class="card-preview">{{ card }}</pre>
+    {% if inherited %}<p class="hint">{{ t('persona.inherited') }}</p>{% endif %}
+    <pre class="card-preview" tabindex="0" role="region" aria-labelledby="persona-card-label">{{ card }}</pre>
   </aside>
 </div>
-<script src="/static/app.js?v=6"></script>
+<script src="/static/app.js?v=7"></script>
 {% endblock %}

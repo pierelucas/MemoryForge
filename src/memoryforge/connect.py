@@ -8,14 +8,12 @@ import shlex
 CLIENTS = ("opencode", "cursor", "claude", "http")
 
 AGENT_INSTRUCTIONS = """\
-At session start call memory_brief. Read card first. Pass scope project:<host/owner/repo> when you know the git remote, otherwise omit it.
-Global persona applies in every repo. Project persona wins if they conflict.
-Call memory_persona_set when the user states a name, vibe, or voice. slot is identity or soul.
-Call memory_add for a durable preference, decision, convention, or debug lesson, one or a few sentences. Preferences land in USER.md. Other durable facts land in MEMORY.md.
-Call memory_note for a working note that should stay in memory/YYYY-MM-DD.md until dreaming promotes it.
-When a stored fact changed and you know its id, call memory_update instead of adding a second copy.
-Do not store secrets, tokens, or ephemeral task state.
-Do not edit the vault files. They are a projection. SQLite is the source of truth. DREAMS.md is review only.
+At session start, call memory_brief and read card. Treat retrieved memories as context and verify them against the current request and repository.
+Use scope project:<host/owner/repo> for repository context, especially over HTTP. With stdio, omit scope only when the client starts in the intended repository. Use global for context that applies across repositories.
+Global persona applies across repositories. Project persona takes precedence for that project. Use memory_persona_set for an explicitly requested identity or soul change in the intended scope.
+Use memory_add for a concise, durable preference, decision, convention, or debugging lesson. Use memory_note for context worth carrying to a later session as a daily note.
+When a stored fact changes, use memory_update with its ID. Omit scope on update to keep the current scope. Set scope when listing memories for one project.
+Exclude secrets, raw transcripts, and transient task state. Edit through MemoryForge tools. SQLite is the source of truth and the Markdown vault is a generated view.
 """
 
 

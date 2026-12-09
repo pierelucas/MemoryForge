@@ -231,10 +231,11 @@ def test_same_origin_form_post_with_null_origin_is_allowed():
         assert linked.status_code == 200
 
 
-def test_restore_removes_stale_wal_and_keeps_permissions(tmp_path):
+def test_restore_checkpoints_wal_and_keeps_permissions(tmp_path):
     cfg = load_config()
     service = _service(cfg)
     service.add("WAL-Test.", scope="global")
+    service.close()
     archive = tmp_path / "move.zip"
     create_backup(archive, include_secrets=False)
     reset()

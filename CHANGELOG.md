@@ -5,9 +5,19 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.6.0] - 2026-12-09
+
+### Added
+
+- Light and dark notebook themes, keyboard focus improvements, and browser-based accessibility checks.
+- Linux CI for Python 3.10 and 3.12 with package and notebook smoke tests.
 
 ### Fixed
+
+- A failed backup leaves the previous archive intact. Restore validates the staged files, checks for competing SQLite connections, and can finish a committed restore after an interruption.
+- The notebook reports a failed Markdown projection and points to `memoryforge vault` to rebuild it.
+- Delayed model responses no longer replace the list after the provider or endpoint has changed. Memory forms keep the submitted text and show errors beside the field.
+- README, CLI and MCP instructions explain how to choose project scopes.
 
 - Saving a persona, dreaming, and other form posts were rejected as cross-site. Browsers send `Origin: null` on a form post when the page uses `Referrer-Policy: no-referrer`. The guard now accepts `Sec-Fetch-Site: same-origin`, and the policy is `same-origin` so a form post carries the real origin. A foreign origin, including a bare `null` without that tag, is still rejected.
 

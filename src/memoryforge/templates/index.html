@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ t('index.title') }}{% endblock %}
 {% macro card(row) %}
-<article class="card {% if row.pinned %}is-pinned{% endif %}">
+<article class="card {% if row.pinned %}is-pinned{% endif %}" id="memory-{{ row.id }}" tabindex="-1">
   <p class="body">{{ row.text }}</p>
   <div class="card-foot">
     <div class="meta">
@@ -22,26 +22,29 @@
       <a href="/memories/{{ row.id }}/forget">{{ t('index.forget') }}<span class="sr">: {{ row.text | truncate(60) }}</span></a>
     </div>
   </div>
-  <details>
+  {% set invalid = draft and draft.id == row.id %}
+  <details{% if invalid %} open{% endif %}>
     <summary>{{ t('index.edit') }}<span class="sr">: {{ row.text | truncate(60) }}</span></summary>
     <form method="post" action="/memories/{{ row.id }}">
       <input type="hidden" name="scope" value="{{ active }}">
-      <textarea name="text" rows="4" aria-label="{{ t('index.edit_text') }}">{{ row.text }}</textarea>
+      <textarea name="text" rows="4" required aria-label="{{ t('index.edit_text') }}"{% if invalid %} autofocus aria-invalid="true" aria-describedby="edit-error-{{ row.id }}"{% endif %}>{{ draft.text if invalid else row.text }}</textarea>
+      {% if invalid %}<p id="edit-error-{{ row.id }}" class="hint is-error" role="alert">{{ draft.error }}</p>{% endif %}
+      {% set edit_scope = draft.scope if invalid else row.scope %}
       <label class="inline">
         {{ t('index.scope') }}
         <select name="memory_scope">
-          <option value="global" {% if row.scope == 'global' %}selected{% endif %}>Global</option>
+          <option value="global" {% if edit_scope == 'global' %}selected{% endif %}>Global</option>
           {% for item in scopes %}
             {% if item.scope != 'global' %}
-            <option value="{{ item.scope }}" title="{{ item.scope }}" {% if row.scope == item.scope %}selected{% endif %}>{{ item.path_label }}</option>
+            <option value="{{ item.scope }}" title="{{ item.scope }}" {% if edit_scope == item.scope %}selected{% endif %}>{{ item.path_label }}</option>
             {% endif %}
           {% endfor %}
-          {% if row.scope != 'global' and not scopes | selectattr('scope', 'equalto', row.scope) | list %}
-          <option value="{{ row.scope }}" selected>{{ row.scope }}</option>
+          {% if edit_scope != 'global' and not scopes | selectattr('scope', 'equalto', edit_scope) | list %}
+          <option value="{{ edit_scope }}" selected>{{ edit_scope }}</option>
           {% endif %}
         </select>
       </label>
-      <input name="scope_custom" aria-label="{{ t('index.scope_name') }}" placeholder="project:github.com/owner/repo" spellcheck="false" autocomplete="off">
+      <input name="scope_custom" value="{{ draft.custom if invalid else '' }}" aria-label="{{ t('index.scope_name') }}" placeholder="project:github.com/owner/repo" spellcheck="false" autocomplete="off">
       <button type="submit">{{ t('index.save') }}</button>
     </form>
   </details>
@@ -58,9 +61,9 @@
     <h1>{{ ns.heading }}</h1>
     <div class="mast-actions">
       {% if can_delete and active != 'global' %}
-      <a class="danger" href="/scopes/forget?scope={{ active | urlencode }}">{{ t('index.delete_scope') }}</a>
+      <a id="scope-action" class="danger" href="/scopes/forget?scope={{ active | urlencode }}">{{ t('index.delete_scope') }}</a>
       {% elif can_delete and active == 'global' %}
-      <a class="danger" href="/scopes/reset">{{ t('index.reset_scope') }}</a>
+      <a id="scope-action" class="danger" href="/scopes/reset">{{ t('index.reset_scope') }}</a>
       {% endif %}
       {% set shown = rows|length + (also|length if also else 0) %}
       <p class="count" title="{{ t('index.count', count=shown) }}"><span aria-hidden="true">{{ shown }}</span><span class="sr">{{ t('index.count', count=shown) }}</span></p>
@@ -89,10 +92,10 @@
 </div>
 
 <nav class="tabs" aria-label="{{ t('index.layer_all') }}">
-  <a class="{% if not layer %}is-active{% endif %}" href="/{% if active or q %}?{% endif %}{% if active %}scope={{ active | urlencode }}{% endif %}{% if active and q %}&{% endif %}{% if q %}q={{ q | urlencode }}{% endif %}">{{ t('index.layer_all') }}</a>
-  <a class="{% if layer == 'durable' %}is-active{% endif %}" href="/?{% if active %}scope={{ active | urlencode }}&{% endif %}layer=durable{% if q %}&q={{ q | urlencode }}{% endif %}">{{ t('index.layer_durable') }}</a>
-  <a class="{% if layer == 'daily' %}is-active{% endif %}" href="/?{% if active %}scope={{ active | urlencode }}&{% endif %}layer=daily{% if q %}&q={{ q | urlencode }}{% endif %}">{{ t('index.layer_daily') }}</a>
-  <a class="{% if layer == 'dreams' %}is-active{% endif %}" href="/?{% if active %}scope={{ active | urlencode }}&{% endif %}layer=dreams">{{ t('index.layer_dreams') }}</a>
+  <a class="{% if not layer %}is-active{% endif %}"{% if not layer %} aria-current="page"{% endif %} href="/{% if active or q %}?{% endif %}{% if active %}scope={{ active | urlencode }}{% endif %}{% if active and q %}&{% endif %}{% if q %}q={{ q | urlencode }}{% endif %}">{{ t('index.layer_all') }}</a>
+  <a class="{% if layer == 'durable' %}is-active{% endif %}"{% if layer == 'durable' %} aria-current="page"{% endif %} href="/?{% if active %}scope={{ active | urlencode }}&{% endif %}layer=durable{% if q %}&q={{ q | urlencode }}{% endif %}">{{ t('index.layer_durable') }}</a>
+  <a class="{% if layer == 'daily' %}is-active{% endif %}"{% if layer == 'daily' %} aria-current="page"{% endif %} href="/?{% if active %}scope={{ active | urlencode }}&{% endif %}layer=daily{% if q %}&q={{ q | urlencode }}{% endif %}">{{ t('index.layer_daily') }}</a>
+  <a class="{% if layer == 'dreams' %}is-active{% endif %}"{% if layer == 'dreams' %} aria-current="page"{% endif %} href="/?{% if active %}scope={{ active | urlencode }}&{% endif %}layer=dreams">{{ t('index.layer_dreams') }}</a>
 </nav>
 
 <form class="search" method="get" action="/">
@@ -100,7 +103,6 @@
   <label class="sr" for="q">{{ t('index.search') }}</label>
   <div class="search-field">
     <input id="q" type="search" name="q" value="{{ q }}" placeholder="{{ t('index.search') }}" autocomplete="off">
-    <kbd class="hint-key" aria-hidden="true">/</kbd>
   </div>
   <button type="submit" class="ghost">{{ t('index.search') }}</button>
   {% if q %}
@@ -111,12 +113,14 @@
 {% if not q %}
 {# While searching, the results come first; the composer would push them below the fold. #}
 <form class="composer" method="post" action="/memories">
+  {% set invalid = draft and not draft.id %}
   <label for="text">{{ t('index.new') }}</label>
   <div class="segment" role="radiogroup" aria-label="{{ t('index.tier_hint') }}">
-    <label><input type="radio" name="tier" value="durable" checked><span>{{ t('index.tier_durable') }}</span></label>
-    <label><input type="radio" name="tier" value="daily"><span>{{ t('index.tier_daily') }}</span></label>
+    <label><input type="radio" name="tier" value="durable"{% if not (invalid and draft.daily) %} checked{% endif %}><span>{{ t('index.tier_durable') }}</span></label>
+    <label><input type="radio" name="tier" value="daily"{% if invalid and draft.daily %} checked{% endif %}><span>{{ t('index.tier_daily') }}</span></label>
   </div>
-  <textarea id="text" name="text" rows="3" required placeholder="{{ t('index.composer_placeholder') }}"></textarea>
+  <textarea id="text" name="text" rows="3" required placeholder="{{ t('index.composer_placeholder') }}"{% if invalid %} autofocus aria-invalid="true" aria-describedby="composer-error"{% endif %}>{{ draft.text if invalid else '' }}</textarea>
+  {% if invalid %}<p id="composer-error" class="hint is-error" role="alert">{{ draft.error }}</p>{% endif %}
   <p class="hint">{{ t('index.tier_hint') }}</p>
   <div class="composer-row">
     <label class="inline">
@@ -179,5 +183,5 @@
   {% for row in also %}{{ card(row) }}{% endfor %}
 </section>
 {% endif %}
-<script src="/static/app.js?v=6"></script>
+<script src="/static/app.js?v=7"></script>
 {% endblock %}

@@ -1,6 +1,7 @@
 import sqlite3
 from datetime import datetime, timedelta, timezone
 
+import pytest
 from fastapi.testclient import TestClient
 
 from memoryforge.config import load_config
@@ -213,3 +214,34 @@ def test_deleting_a_scope_keeps_the_files_of_a_nested_scope():
     assert not parent.exists()
     assert child.is_file()
     assert "Child fact." in child.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("operation", ["write", "forget", "purge"])
+def test_failed_projection_is_visible_and_repairable(monkeypatch, operation):
+    from memoryforge import vault
+    from memoryforge.service import get_service
+
+    scope = "project:github.com/example/vault"
+    service = get_service()
+    entry = service.add("Synthetic projection entry.", scope=scope)["memories"][0]
+
+    def fail_projection(*args, **kwargs):
+        raise OSError("simulated filesystem error")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(vault, "remove_scope" if operation == "purge" else "write_scopes", fail_projection)
+        if operation == "write":
+            service.update(entry["id"], "Updated projection entry.")
+        elif operation == "forget":
+            service.forget(entry["id"])
+        else:
+            service.forget_scope(scope)
+    assert vault.projection_dirty()
+    if operation == "write":
+        assert service.store.get(entry["id"])["text"] == "Updated projection entry."
+    elif operation == "forget":
+        assert service.store.get(entry["id"])["forgotten"]
+    else:
+        assert not service.store.all_active(scope)
+    vault.rebuild(service.store)
+    assert not vault.projection_dirty()

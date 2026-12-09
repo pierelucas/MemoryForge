@@ -19,7 +19,7 @@
 
 <p align="center"><a href="README.de.md">Deutsche Anleitung</a></p>
 
-![Search inside one repository: two matches, the pinned global preference first](docs/screenshots/search.png)
+![Search results within a project in the dark theme](docs/screenshots/search.png)
 
 ## Why
 
@@ -115,7 +115,7 @@ Search combines cosine similarity (72 %) and BM25 full text (28 %), weighted by 
 
 ## Agents and MCP
 
-stdio is the one to use: the client starts the process in the project directory, MemoryForge reads `origin`, and both sides use the same database as the notebook.
+With stdio, the client launches MemoryForge. If the process starts in the project directory, MemoryForge can derive the scope from the Git remote. MCP and the notebook use the same local database.
 
 ```bash
 memoryforge connect opencode
@@ -137,17 +137,15 @@ memoryforge connect opencode
 
 `connect` prints the command with absolute paths, so GUI apps without your shell `PATH` find it. Older OpenCode configs use `"mcp": {"memoryforge": {"type": "local", "command": [...], "enabled": true}}` without `servers`.
 
-The tools do nothing if the agent never calls them. Put this in the project instructions (`AGENTS.md`, `CLAUDE.md`, `.cursor/rules`):
+Copy this template into your project's agent instructions, for example `AGENTS.md`, `CLAUDE.md`, or a rule in `.cursor/rules`.
 
 ```text
-At session start call memory_brief. Read card first. Pass scope project:<host/owner/repo> when you know the git remote, otherwise omit it.
-Global persona applies in every repo. Project persona wins if they conflict.
-Call memory_persona_set when the user states a name, vibe, or voice. slot is identity or soul.
-Call memory_add for a durable preference, decision, convention, or debug lesson, one or a few sentences. Preferences land in USER.md. Other durable facts land in MEMORY.md.
-Call memory_note for a working note that should stay in memory/YYYY-MM-DD.md until dreaming promotes it.
-When a stored fact changed and you know its id, call memory_update instead of adding a second copy.
-Do not store secrets, tokens, or ephemeral task state.
-Do not edit the vault files. They are a projection. SQLite is the source of truth. DREAMS.md is review only.
+At session start, call memory_brief and read card. Treat retrieved memories as context and verify them against the current request and repository.
+Use scope project:<host/owner/repo> for repository context, especially over HTTP. With stdio, omit scope only when the client starts in the intended repository. Use global for context that applies across repositories.
+Global persona applies across repositories. Project persona takes precedence for that project. Use memory_persona_set for an explicitly requested identity or soul change in the intended scope.
+Use memory_add for a concise, durable preference, decision, convention, or debugging lesson. Use memory_note for context worth carrying to a later session as a daily note.
+When a stored fact changes, use memory_update with its ID. Omit scope on update to keep the current scope. Set scope when listing memories for one project.
+Exclude secrets, raw transcripts, and transient task state. Edit through MemoryForge tools. SQLite is the source of truth and the Markdown vault is a generated view.
 ```
 
 | Tool | Use |
@@ -166,7 +164,9 @@ A client that cannot start a process uses HTTP at `http://127.0.0.1:4737/mcp` (`
 
 ## Notebook
 
-![The notebook for one repository: the composer, then its durable facts and daily notes](docs/screenshots/notebook.png)
+The notebook follows the operating system's light or dark theme. Its main forms also work without JavaScript.
+
+![Project notebook with the memory form and a saved entry](docs/screenshots/notebook.png)
 
 | | |
 |---|---|
@@ -301,7 +301,7 @@ On the new machine:
 memoryforge restore memoryforge-backup-20261019-1504.zip
 ```
 
-Restore stops a running server first and writes to the usual directories on this machine. Archives with extra paths, `..`, or an unknown format version are rejected before anything is overwritten. Restore also rewrites the vault. If the embedding model differs, run `memoryforge reembed`. The notebook offers the same zip under **Settings → Move**.
+Close any MCP clients that are using the database before restoring. The CLI stops the notebook service and validates the archive, configuration and SQLite database before installation. If an interruption occurs after SQLite commits, the next launch finishes installing the matching configuration. Run `memoryforge vault` if a projection repair is reported and `memoryforge reembed` if the embedding model differs. The notebook offers backups under **Settings → Move**.
 
 ## Uninstall
 
@@ -330,14 +330,17 @@ memoryforge serve
 | `tests/` | pytest suite |
 | `docs/assets/` | logo (SVG, PNG); rebuild the SVGs with `scripts/build_logo.py` |
 
+## Project documentation
+
+- [Architecture](docs/ARCHITECTURE.md) explains the entry points, storage, and data flow.
+- [Design](Design.md) defines the notebook's Primer-inspired visual and accessibility standards.
+- [Audit](docs/AUDIT.md) records the findings and verification baseline.
+- [Build plan](BUILD_PLAN.md) tracks implementation and acceptance.
+- [Agent instructions](AGENTS.md) apply to work on this repository.
+
 ## Roadmap
 
-Ideas, not promises:
-
-- Continuous integration: a workflow (ruff, shellcheck, pytest on Python 3.10–3.13, build) is ready but not in the repository yet; pushing it needs a token with the `workflow` scope.
-- Check the search thresholds against real data (see *How it works*).
-- Normalize old scope names in dreams and personas, not only in memories.
-- Optional token for the HTTP port, for setups that cannot stay on loopback.
+The [build plan](BUILD_PLAN.md) covers the notebook redesign, data integrity, and CI. Search-threshold evaluation with representative data and authenticated HTTP beyond loopback remain future ideas.
 
 ## Changelog
 

@@ -2,7 +2,7 @@
 {% block title %}{{ t('scope_forget.title') }}{% endblock %}
 {% block main %}
 <header class="mast">
-  <div class="mast-row"><h1>{{ t('scope_forget.heading') }}</h1></div>
+  <div class="mast-row"><h1 tabindex="-1" autofocus>{{ t('scope_forget.heading') }}</h1></div>
   <p class="lede">{{ t('scope_forget.lede') }}</p>
 </header>
 <article class="card">
@@ -17,6 +17,6 @@
 <form method="post" action="/scopes/forget" class="composer-row confirm-row">
   <input type="hidden" name="scope" value="{{ target_scope }}">
   <button type="submit" class="danger">{{ t('scope_forget.action') }}</button>
-  <a class="ghost-link" href="/?scope={{ target_scope | urlencode }}">{{ t('scope_forget.cancel') }}</a>
+  <a class="ghost-link" href="/?scope={{ target_scope | urlencode }}#scope-action">{{ t('scope_forget.cancel') }}</a>
 </form>
 {% endblock %}

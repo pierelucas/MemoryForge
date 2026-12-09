@@ -21,6 +21,7 @@ from memoryforge import __version__
 from memoryforge.config import PROVIDERS, known_model, load_config, model_catalog
 from memoryforge.i18n import kind_label, normalize_lang, translate
 from memoryforge.providers import ProviderError, provider_or_custom, resolve_models
+from memoryforge.safety import redact
 from memoryforge.scope import normalize_scope, scope_label, scope_path_label
 from memoryforge.service import get_service, seed_demo
 
@@ -253,6 +254,8 @@ def create_app() -> FastAPI:
 
     @app.get("/api/health")
     def health():
+        from memoryforge.vault import projection_dirty
+
         service = get_service()
         return {
             "status": "ok",
@@ -260,6 +263,7 @@ def create_app() -> FastAPI:
             "memories": service.store.count_active(),
             "embedder": service.embedder.name,
             "llm": service.cfg.llm.enabled,
+            "vault": "repair_required" if projection_dirty() else "current",
         }
 
     @app.get("/", response_class=HTMLResponse)
@@ -267,6 +271,9 @@ def create_app() -> FastAPI:
         request: Request, q: str = "", scope: str = "", layer: str = "", msg: str = "", err: str = "", sig: str = ""
     ):
         msg, err = _banner(msg, err, sig)
+        return render_index(request, scope=scope, layer=layer, q=q, msg=msg, err=err)
+
+    def render_index(request: Request, *, scope="", layer="", q="", msg="", err="", draft=None):
         service = get_service()
         # Normalize here as well: a git URL or trailing slash in the address
         # bar used to select nothing in the sidebar and fall back to global
@@ -327,11 +334,14 @@ def create_app() -> FastAPI:
                 persona_line=persona_line,
                 msg=msg,
                 err=err,
+                draft=draft,
             ),
+            status_code=422 if draft else 200,
         )
 
     @app.post("/memories")
     def create_memory(
+        request: Request,
         text: str = Form(...),
         scope: str = Form(""),
         scope_custom: str = Form(""),
@@ -347,7 +357,11 @@ def create_app() -> FastAPI:
             else:
                 result = service.add(text, scope=chosen, source="ui", detect=False)
         except ValueError as exc:
-            return _redirect("/", err=_error(lang, exc))
+            return render_index(
+                request,
+                scope=chosen,
+                draft={"text": redact(text), "daily": daily, "error": _error(lang, exc)},
+            )
         stored_scope = result["memories"][0]["scope"] if result["memories"] else chosen
         if result["noop"]:
             key = "flash.already_saved" if result["memories"] else "flash.nothing_new"
@@ -356,6 +370,7 @@ def create_app() -> FastAPI:
 
     @app.post("/memories/{memory_id}")
     def edit_memory(
+        request: Request,
         memory_id: str,
         text: str = Form(...),
         scope: str = Form(""),
@@ -373,7 +388,17 @@ def create_app() -> FastAPI:
         except KeyError:
             raise HTTPException(status_code=404) from None
         except ValueError as exc:
-            return _redirect(_home(normalize_scope(scope), ""), err=_error(lang, exc))
+            return render_index(
+                request,
+                scope=scope or current["scope"],
+                draft={
+                    "id": memory_id,
+                    "text": redact(text),
+                    "scope": normalize_scope(memory_scope) or current["scope"],
+                    "custom": normalize_scope(scope_custom),
+                    "error": _error(lang, exc),
+                },
+            )
         view = normalize_scope(scope)
         # A move out of the scope you are looking at follows the row, so the
         # page does not fall back to an empty list.
@@ -489,6 +514,7 @@ def create_app() -> FastAPI:
                 section="persona",
                 identity=parse_identity(own.get("identity") or ""),
                 soul=own.get("soul") or "",
+                inherited=active != "global" and any(view["global"].get(slot) and not own.get(slot) for slot in ("identity", "soul")),
                 card=card,
                 msg=msg,
                 err=err,
@@ -525,8 +551,14 @@ def create_app() -> FastAPI:
             write_scopes(service.store, [active])
             name, text = read_projection(active, file or "memory")
             listing = list_projection(active)
-        except (OSError, ValueError):
+        except OSError:
             name, text, listing = "MEMORY.md", "", []
+            file_error = "files.read_error"
+        except ValueError:
+            name, text, listing = "MEMORY.md", "", []
+            file_error = "files.unknown"
+        else:
+            file_error = ""
         return templates.TemplateResponse(
             request,
             "files.html",
@@ -537,6 +569,7 @@ def create_app() -> FastAPI:
                 file_name=name,
                 file_html=render_preview(text),
                 file_empty=not text.strip(),
+                file_error=file_error,
                 projection=listing,
                 section="files",
             ),
@@ -707,6 +740,8 @@ def create_app() -> FastAPI:
 
 
 def _page(request: Request, **extra) -> dict:
+    from memoryforge.vault import projection_dirty
+
     service = get_service()
     lang = load_config().ui.lang
     scopes = service.store.scopes()
@@ -726,6 +761,7 @@ def _page(request: Request, **extra) -> dict:
         ],
         "total": service.store.count_active(),
         "can_delete": False,
+        "vault_dirty": projection_dirty(),
     }
     context.update(extra)
     active_scope = context.get("active") or ""

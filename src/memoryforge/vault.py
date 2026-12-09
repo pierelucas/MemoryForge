@@ -145,8 +145,21 @@ def write_index(store: Store) -> None:
     _write(root / "INDEX.md", "\n".join(lines))
 
 
+def projection_dirty() -> bool:
+    return _repair_marker().is_file()
+
+
+def mark_projection_dirty() -> None:
+    _repair_marker().touch(mode=0o600)
+
+
+def _repair_marker() -> Path:
+    return data_dir() / ".vault-repair"
+
+
 def rebuild(store: Store) -> Path:
     """Replace the vault so it matches the database, including after a restore."""
+    mark_projection_dirty()
     root = _vault_root()
     data = data_dir().resolve()
     if root.exists() or root.is_symlink():
@@ -155,6 +168,7 @@ def rebuild(store: Store) -> Path:
             raise OSError("Refusing to replace a vault outside the data directory.")
         shutil.rmtree(resolved)
     write_scopes(store, None)
+    _repair_marker().unlink(missing_ok=True)
     return root
 
 

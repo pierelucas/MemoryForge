@@ -4,12 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}MemoryForge{% endblock %}</title>
-  <meta name="color-scheme" content="dark">
-  <meta name="theme-color" content="#0e0f12">
+  <meta name="color-scheme" content="dark light">
+  <meta name="theme-color" content="#0e0f12" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
   <link rel="icon" href="/static/favicon.ico?v=6" sizes="32x32">
   <link rel="icon" href="/static/favicon.svg?v=6" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v=6">
-  <link rel="stylesheet" href="/static/app.css?v=11">
+  <link rel="stylesheet" href="/static/app.css?v=12">
 </head>
 <body>
   <a class="skip" href="#main">{{ t('nav.skip') }}</a>
@@ -39,13 +40,14 @@
           {% endif %}
         {% endfor %}
       </nav>
-      <div class="rail-foot">
+      <nav class="rail-foot" aria-label="{{ t('nav.tools') }}">
         <a class="scope {% if section == 'persona' %}is-active{% endif %}"{% if section == 'persona' %} aria-current="page"{% endif %} href="/persona?scope={{ (active if active and active != 'settings' else 'global') | urlencode }}">{{ t('nav.persona') }}</a>
         <a class="scope {% if section == 'files' %}is-active{% endif %}"{% if section == 'files' %} aria-current="page"{% endif %} href="/files{% if active and active != 'settings' %}?scope={{ active | urlencode }}{% endif %}">{{ t('nav.files') }}</a>
         <a class="scope {% if active == 'settings' %}is-active{% endif %}"{% if active == 'settings' %} aria-current="page"{% endif %} href="/settings">{{ t('nav.settings') }}</a>
-      </div>
+      </nav>
     </aside>
     <main class="page" id="main" tabindex="-1">
+      {% if vault_dirty %}<p class="banner is-err" role="status">{{ t('files.repair') }}</p>{% endif %}
       {% if msg %}<p class="banner" role="status">{{ msg }}</p>{% endif %}
       {% if err %}<p class="banner is-err" role="alert">{{ err }}</p>{% endif %}
       {% block main %}{% endblock %}

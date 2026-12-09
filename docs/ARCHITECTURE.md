@@ -1,0 +1,27 @@
+# Architektur
+
+MemoryForge ist eine lokale Python-Anwendung. CLI, MCP und Notebook verwenden denselben Service und SQLite als maßgeblichen Datenspeicher.
+
+| Schicht | Einstieg | Verantwortung |
+| --- | --- | --- |
+| CLI | [cli.py](../src/memoryforge/cli.py) | Typer-Kommandos, Start/Stop, Datenverwaltung und Diagnose |
+| MCP | [mcp_server.py](../src/memoryforge/mcp_server.py), [connect.py](../src/memoryforge/connect.py) | Neun Werkzeuge, stdio und Client-Konfiguration. Der Webserver mountet Streamable HTTP unter `/mcp`. |
+| Notebook | [server.py](../src/memoryforge/server.py), [templates](../src/memoryforge/templates), [static](../src/memoryforge/static) | FastAPI-Routen, Jinja-Formulare, Browser-Schutz und lokale Assets |
+| Fachlogik | [service.py](../src/memoryforge/service.py) | Scopes, Bereinigung, Suche und Ranking, Notizen, Persona, Konsolidierung |
+| Persistenz | [db.py](../src/memoryforge/db.py), [vault.py](../src/memoryforge/vault.py) | SQLite mit FTS und Vektoren, Migrationen und regenerierbare Markdown-Projektion |
+| Konfiguration | [config.py](../src/memoryforge/config.py), [paths.py](../src/memoryforge/paths.py) | TOML und benutzerspezifische Pfade |
+| Modelle | [embed.py](../src/memoryforge/embed.py), [llm.py](../src/memoryforge/llm.py), [providers.py](../src/memoryforge/providers.py) | Hash- oder optionale lokale Embeddings, optionale Chat- und Provideranfragen |
+| Umzug | [backup.py](../src/memoryforge/backup.py), [service.py](../src/memoryforge/service.py) | ZIP mit Konfiguration und SQLite, JSON-Austausch aktiver Einträge |
+
+## Datenfluss
+
+1. Der Einstieg bestimmt den Scope. Projektkontext nutzt einen normalisierten Git-Remote, z. B. `project:github.com/acme/app`. Bei MCP über HTTP gibt der Client den Projektscope explizit mit. Die lokale stdio-Erkennung hängt vom Arbeitsverzeichnis des gestarteten Prozesses ab.
+2. Der Service bereinigt Eingabetext, nutzt bei Bedarf Embeddings oder das konfigurierte LLM und schreibt in SQLite. Der Store kapselt Schema und Migrationen. Projektsuchen können globale Einträge einbeziehen.
+3. Der Vault projiziert SQLite-Daten in `IDENTITY.md`, `SOUL.md`, `USER.md`, `MEMORY.md`, `DREAMS.md` und datierte Notizen. Der Dateibrowser liest diese Projektion. Änderungen erfolgen über Notebook, CLI oder MCP.
+4. JSON-Export überträgt aktive Einträge mit Metadaten. ZIP sichert zusätzlich Historie, Persona, Dream-Daten und Konfiguration über die Datenbank und TOML. Der wesentliche Unterschied für die Wiederherstellung ist die vollständige Datenbank im ZIP.
+
+## Betriebsgrenzen
+
+Notebook und HTTP-MCP verwenden standardmäßig Loopback. Die Browser-Schutzlogik und der MCP-Transportschutz haben getrennte Zuständigkeiten. Projekt- und Globalkontext strukturieren lokale Daten. Beim Aktivieren eines externen LLM-Providers können ausgewählte Inhalte den Rechner verlassen. Lokal gespeicherte Erinnerungen und ZIPs können sensible Inhalte enthalten. Konfigurationsschlüssel können auf Wunsch ins ZIP übernommen werden.
+
+Die Test-Fixtures isolieren Daten- und Konfigurationspfade und verwenden den Hash-Embedder. [Test-Fixtures](../tests/conftest.py) · [Entwicklung](../README.md#development)

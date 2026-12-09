@@ -1,13 +1,9 @@
-const query = document.querySelector("#q");
+for (const control of document.querySelectorAll("[data-js-only]")) {
+  control.hidden = false;
+}
 
 document.addEventListener("keydown", (event) => {
-  const tag = (event.target && event.target.tagName) || "";
-  const typing = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || event.target.isContentEditable;
-  if (event.key === "/" && !typing && query) {
-    event.preventDefault();
-    query.focus();
-    query.select();
-  }
+  const tag = event.target?.tagName;
   if ((event.metaKey || event.ctrlKey) && event.key === "Enter" && tag === "TEXTAREA") {
     event.preventDefault();
     const form = event.target.form;
@@ -20,7 +16,7 @@ const soul = document.querySelector("textarea[name=soul]");
 if (starter && soul) {
   starter.addEventListener("click", () => {
     if (!soul.value.trim()) {
-      soul.value = "Be precise. Have a take when the evidence supports it.\nNo filler. No invented facts. No secrets.\nProject conventions beat generic advice.";
+      soul.value = starter.dataset.example;
     }
     soul.focus();
   });
@@ -94,37 +90,45 @@ let fetchTimer = 0;
 
 function loadModels(force) {
   if (!provider || !settingsForm) return;
+  const gen = ++fetchGen;
+  const providerName = provider.value;
+  const url = baseUrl?.value || "";
   const info = provider.selectedOptions[0];
   const typed = apiKey ? apiKey.value.trim() : "";
   const saved = settingsForm.dataset.savedProvider || "";
   const keySet = settingsForm.dataset.keySet === "1";
   const needsKey = info && info.dataset.requiresKey === "1";
   const isPublic = info && info.dataset.modelsPublic === "1";
-  const canUseStored = keySet && saved === provider.value;
-  if (!force && typed && typed.length < 8) return;
+  const canUseStored = keySet && saved === providerName;
+  if (!force && typed && typed.length < 8) {
+    setStatus("idle", "");
+    return;
+  }
   if (needsKey && !isPublic && !typed && !canUseStored) {
     setStatus("idle", modelsStatus ? modelsStatus.dataset.empty : "");
     return;
   }
-  const gen = ++fetchGen;
   setStatus("loading", modelsStatus ? modelsStatus.dataset.loading : "");
   const body = new FormData();
-  body.set("provider", provider.value);
-  body.set("base_url", baseUrl ? baseUrl.value : "");
+  body.set("provider", providerName);
+  body.set("base_url", url);
   body.set("api_key", typed);
   fetch("/api/models", { method: "POST", body })
     .then((response) => response.json().then((data) => ({ ok: response.ok, data })))
     .then(({ ok, data }) => {
-      if (gen !== fetchGen) return;
+      if (gen !== fetchGen || providerName !== provider.value || url !== (baseUrl?.value || "")) return;
+      if (!ok || (data && data.error)) {
+        setStatus("error", (data && data.error) || (modelsStatus ? modelsStatus.dataset.failed : ""));
+        return;
+      }
       const models = (data && data.models) || [];
       if (models.length) {
-        const url = (info && info.dataset.url) || (baseUrl ? baseUrl.value : "");
         byProvider.set(
-          provider.value,
+          providerName,
           models.map((row) => ({
             value: row.id,
             label: row.label || row.id,
-            provider: provider.value,
+            provider: providerName,
             url,
           })),
         );
@@ -135,10 +139,6 @@ function loadModels(force) {
           if (modelCustom && !modelCustom.value) modelCustom.value = current;
           if (modelChoice) modelChoice.value = "__custom__";
         }
-      }
-      if (!ok || (data && data.error)) {
-        setStatus("error", (data && data.error) || (modelsStatus ? modelsStatus.dataset.failed : ""));
-        return;
       }
       const ready = modelsStatus ? modelsStatus.dataset.ready || "" : "";
       setStatus("ok", ready.replace("{count}", String(models.length)));
@@ -152,7 +152,8 @@ function loadModels(force) {
 if (provider && baseUrl) {
   provider.addEventListener("change", () => {
     const url = provider.selectedOptions[0] && provider.selectedOptions[0].dataset.url;
-    if (url) baseUrl.value = url;
+    baseUrl.value = url || "";
+    window.clearTimeout(fetchTimer);
     if (modelFilter) modelFilter.value = "";
     renderModels("");
     loadModels(false);
@@ -175,12 +176,20 @@ if (modelChoice && modelCustom) {
   });
 }
 
-if (apiKey) {
-  apiKey.addEventListener("input", () => {
+function scheduleModels() {
+  ++fetchGen;
+  setStatus("idle", "");
+  window.clearTimeout(fetchTimer);
+  fetchTimer = window.setTimeout(() => loadModels(false), 600);
+}
+
+for (const input of [apiKey, baseUrl]) {
+  if (!input) continue;
+  input.addEventListener("input", scheduleModels);
+  input.addEventListener("change", () => {
     window.clearTimeout(fetchTimer);
-    fetchTimer = window.setTimeout(() => loadModels(false), 600);
+    loadModels(true);
   });
-  apiKey.addEventListener("change", () => loadModels(true));
 }
 
 if (modelsRefresh) modelsRefresh.addEventListener("click", () => loadModels(true));

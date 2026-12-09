@@ -51,7 +51,7 @@
       </select>
     </label>
 
-    <label>
+    <label hidden data-js-only>
       {{ t('settings.model_filter') }}
       <input id="model_filter" type="search" placeholder="{{ t('settings.model_filter_placeholder') }}" autocomplete="off" spellcheck="false">
     </label>
@@ -61,7 +61,7 @@
       <input id="model_custom" name="model_custom" value="{{ '' if known else cfg.llm.model }}" placeholder="{{ t('settings.model_custom_placeholder') }}" autocomplete="off" spellcheck="false">
     </label>
   </div>
-  <div class="composer-row">
+  <div class="composer-row" hidden data-js-only>
     <button type="button" class="ghost" id="models-refresh">{{ t('settings.models_refresh') }}</button>
   </div>
   <p id="models-status" class="hint" aria-live="polite"
@@ -130,5 +130,5 @@
     </form>
   </div>
 </section>
-<script src="/static/app.js?v=6"></script>
+<script src="/static/app.js?v=7"></script>
 {% endblock %}

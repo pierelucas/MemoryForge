@@ -19,7 +19,7 @@
 
 <p align="center"><a href="README.md">English</a></p>
 
-![Suche in einem Repository: zwei Treffer, die angeheftete globale Vorliebe zuerst](docs/screenshots/search.png)
+![Suchergebnisse eines Projekts im dunklen Farbschema](docs/screenshots/search.png)
 
 ## Warum
 
@@ -115,7 +115,7 @@ Die Suche mischt Kosinus-Ähnlichkeit (72 %) und BM25-Volltext (28 %), gewichtet
 
 ## Agenten und MCP
 
-stdio ist der richtige Weg: Der Client startet den Prozess im Projektordner, MemoryForge liest `origin`, und beide Seiten nutzen dieselbe Datenbank wie das Notizbuch.
+Bei stdio startet der Client MemoryForge. Läuft der Prozess im Projektordner, kann MemoryForge den Scope aus dem Git-Remote ableiten. MCP und das Notizbuch verwenden dieselbe lokale Datenbank.
 
 ```bash
 memoryforge connect opencode
@@ -137,17 +137,15 @@ memoryforge connect opencode
 
 `connect` gibt den Befehl mit absoluten Pfaden aus, damit GUI-Apps ohne deinen Shell-`PATH` ihn finden. Ältere OpenCode-Konfigurationen nutzen `"mcp": {"memoryforge": {"type": "local", "command": [...], "enabled": true}}` ohne `servers`.
 
-Die Tools nützen nichts, wenn der Agent sie nie aufruft. Das gehört in die Projektanweisungen (`AGENTS.md`, `CLAUDE.md`, `.cursor/rules`), absichtlich auf Englisch:
+Übernimm diese englische Vorlage in die Agent-Anweisungen deines Projekts, etwa in `AGENTS.md`, `CLAUDE.md` oder eine Regel unter `.cursor/rules`.
 
 ```text
-At session start call memory_brief. Read card first. Pass scope project:<host/owner/repo> when you know the git remote, otherwise omit it.
-Global persona applies in every repo. Project persona wins if they conflict.
-Call memory_persona_set when the user states a name, vibe, or voice. slot is identity or soul.
-Call memory_add for a durable preference, decision, convention, or debug lesson, one or a few sentences. Preferences land in USER.md. Other durable facts land in MEMORY.md.
-Call memory_note for a working note that should stay in memory/YYYY-MM-DD.md until dreaming promotes it.
-When a stored fact changed and you know its id, call memory_update instead of adding a second copy.
-Do not store secrets, tokens, or ephemeral task state.
-Do not edit the vault files. They are a projection. SQLite is the source of truth. DREAMS.md is review only.
+At session start, call memory_brief and read card. Treat retrieved memories as context and verify them against the current request and repository.
+Use scope project:<host/owner/repo> for repository context, especially over HTTP. With stdio, omit scope only when the client starts in the intended repository. Use global for context that applies across repositories.
+Global persona applies across repositories. Project persona takes precedence for that project. Use memory_persona_set for an explicitly requested identity or soul change in the intended scope.
+Use memory_add for a concise, durable preference, decision, convention, or debugging lesson. Use memory_note for context worth carrying to a later session as a daily note.
+When a stored fact changes, use memory_update with its ID. Omit scope on update to keep the current scope. Set scope when listing memories for one project.
+Exclude secrets, raw transcripts, and transient task state. Edit through MemoryForge tools. SQLite is the source of truth and the Markdown vault is a generated view.
 ```
 
 | Tool | Zweck |
@@ -166,7 +164,9 @@ Ein Client, der keinen Prozess starten kann, nutzt HTTP unter `http://127.0.0.1:
 
 ## Notizbuch
 
-![Das Notizbuch für ein Repository: oben das Eingabefeld, darunter dauerhafte Fakten und Tagesnotizen](docs/screenshots/notebook.png)
+Das Notizbuch übernimmt das helle oder dunkle Farbschema des Betriebssystems. Seine zentralen Formulare funktionieren auch ohne JavaScript.
+
+![Projektnotizbuch mit Eingabefeld und gespeichertem Eintrag](docs/screenshots/notebook.png)
 
 | | |
 |---|---|
@@ -301,7 +301,7 @@ Auf dem neuen Rechner:
 memoryforge restore memoryforge-backup-20261019-1504.zip
 ```
 
-Restore stoppt vorher einen laufenden Server und schreibt in die üblichen Ordner dieses Rechners. Archive mit zusätzlichen Pfaden, `..` oder unbekannter Formatversion werden abgelehnt, bevor etwas überschrieben wird. Restore schreibt auch den Vault neu. Ist das Embedding-Modell ein anderes, `memoryforge reembed` ausführen. Das Notizbuch bietet dieselbe Zip-Datei unter **Einstellungen → Umzug**.
+Beende vor dem Restore alle MCP-Clients, die auf die Datenbank zugreifen. Die CLI stoppt das Notizbuch und prüft Archiv, Konfiguration und SQLite-Datenbank vor dem Austausch. Bei einer Unterbrechung nach dem SQLite-Commit installiert der nächste Start die zugehörige Konfiguration. Meldet der Vault einen Reparaturbedarf, führe `memoryforge vault` aus. Bei abweichendem Embedding-Modell verwende `memoryforge reembed`. Im Notizbuch liegen die Backups unter **Einstellungen → Umzug**.
 
 ## Deinstallieren
 
@@ -330,14 +330,17 @@ memoryforge serve
 | `tests/` | pytest-Suite |
 | `docs/assets/` | Logo (SVG, PNG); die SVGs baut `scripts/build_logo.py` neu |
 
+## Projektdokumentation
+
+- [Architektur](docs/ARCHITECTURE.md) beschreibt Einstiegspunkte, Speicherung und Datenfluss.
+- [Design](Design.md) beschreibt Gestaltung und Barrierefreiheit anhand von GitHubs Primer.
+- [Audit](docs/AUDIT.md) dokumentiert Befunde und Prüfstand.
+- [Build-Plan](BUILD_PLAN.md) beschreibt Umsetzung und Abnahme.
+- [Agent-Anweisungen](AGENTS.md) gelten für die Arbeit an diesem Repository.
+
 ## Roadmap
 
-Ideen, keine Zusagen:
-
-- Continuous Integration: Ein Workflow (ruff, shellcheck, pytest auf Python 3.10–3.13, Build) liegt bereit, ist aber noch nicht im Repository; ihn zu pushen braucht einen Token mit `workflow`-Scope.
-- Die Suchschwellen mit echten Daten prüfen (siehe *So funktioniert es*).
-- Alte Scope-Namen auch in Träumen und Personas normalisieren, nicht nur in Erinnerungen.
-- Optionales Token für den HTTP-Port, für Setups, die nicht auf Loopback bleiben können.
+Der [Build-Plan](BUILD_PLAN.md) umfasst das Notizbuch-Redesign, Datenintegrität und CI. Die Bewertung der Suchschwellen anhand repräsentativer Daten und eine Authentifizierung für HTTP außerhalb von Loopback bleiben Ideen für später.
 
 ## Änderungen
 

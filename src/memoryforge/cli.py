@@ -5,6 +5,7 @@ import json
 import os
 import shlex
 import signal
+import sqlite3
 import subprocess
 import sys
 import time
@@ -396,35 +397,34 @@ def restore(archive: Path = typer.Argument(..., help="memoryforge-backup-....zip
     from memoryforge.backup import BackupError, restore_backup
 
     _stop(wait=True)
-    had_service = _stop_user_service()
-    # A foreground `serve`, systemd, or launchd keeps the old database open.
-    # Replacing the file under it can lose the restored rows through WAL.
-    host, port = _service_address()
-    if not _wait_stopped(host, port):
-        typer.echo(
-            tr(
-                "Der Dienst läuft noch auf {address}. Vor dem Restore stoppen: memoryforge stop, dann erneut versuchen.",
-                address=f"{_connect_host(host)}:{port}",
-            ),
-            err=True,
-        )
-        raise typer.Exit(code=1)
-    reset()
+    managed_installation = not (os.environ.get("MEMORYFORGE_CONFIG_DIR") or os.environ.get("MEMORYFORGE_DATA_DIR"))
+    had_service = managed_installation and _stop_user_service()
     try:
+        # Only the standard installation uses the registered service. For
+        # alternate profiles SQLite checks for other users of that database.
+        if managed_installation:
+            host, port = _service_address()
+            if not _wait_stopped(host, port):
+                typer.echo(
+                    tr(
+                        "Der Dienst läuft noch auf {address}. Vor dem Restore stoppen: memoryforge stop, dann erneut versuchen.",
+                        address=f"{_connect_host(host)}:{port}",
+                    ),
+                    err=True,
+                )
+                raise typer.Exit(code=1)
         info = restore_backup(archive)
-    except (BackupError, ConfigError) as exc:
+    except (BackupError, ConfigError, OSError, sqlite3.Error) as exc:
         typer.echo(tr_message(str(exc)), err=True)
         raise typer.Exit(code=1) from exc
+    finally:
+        if had_service:
+            _start_user_service()
     typer.echo(tr("Wiederhergestellt: {path}", path=info["config"]))
     typer.echo(tr("Datenbank: {path}", path=info["memories_db"]))
-    from memoryforge.vault import rebuild
-
-    reset()
-    typer.echo(f"Vault: {rebuild(get_service().store)}")
     if info.get("warning"):
         typer.echo(tr_message(info["warning"]))
     if had_service:
-        _start_user_service()
         typer.echo(tr("Dienst neu gestartet."))
     else:
         typer.echo(tr("Starte neu mit: memoryforge"))
@@ -673,11 +673,15 @@ def _launchd_plist() -> Path:
 def _stop_user_service() -> bool:
     """Stop a service started by install-service, not only a PID file."""
     stopped = False
-    if _systemd_unit().exists():
+    if _systemd_unit().exists() and subprocess.run(
+        ["systemctl", "--user", "is-active", "--quiet", "memoryforge"], check=False
+    ).returncode == 0:
         subprocess.run(["systemctl", "--user", "stop", "memoryforge"], check=False)
         stopped = True
     plist = _launchd_plist()
-    if plist.exists():
+    if plist.exists() and subprocess.run(
+        ["launchctl", "list", "com.memoryforge"], capture_output=True, check=False
+    ).returncode == 0:
         subprocess.run(["launchctl", "unload", str(plist)], check=False)
         stopped = True
     return stopped

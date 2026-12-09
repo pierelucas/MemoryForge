@@ -11,13 +11,15 @@
 
 <nav class="tabs" aria-label="{{ t('files.heading') }}">
   {% for item in projection %}
-  <a class="{% if file_key == item.key %}is-active{% endif %}" href="/files?scope={{ active | urlencode }}&file={{ item.key | urlencode }}">{{ item.name }}</a>
+  <a class="{% if file_key == item.key %}is-active{% endif %}" {% if file_key == item.key %}aria-current="page" {% endif %}href="/files?scope={{ active | urlencode }}&file={{ item.key | urlencode }}">{{ item.name }}</a>
   {% endfor %}
   <a href="/?scope={{ active | urlencode }}">{{ t('nav.all') }}</a>
 </nav>
 
 <article class="sheet file-view">
-  {% if file_empty %}
+  {% if file_error %}
+  <p class="banner is-err" role="alert">{{ t(file_error) }}</p>
+  {% elif file_empty %}
   <p class="empty">{{ t('files.empty') }}</p>
   {% else %}
   <div class="prose">{{ file_html | safe }}</div>

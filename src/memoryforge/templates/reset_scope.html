@@ -2,7 +2,7 @@
 {% block title %}{{ t('scope_reset.title') }}{% endblock %}
 {% block main %}
 <header class="mast">
-  <div class="mast-row"><h1>{{ t('scope_reset.heading') }}</h1></div>
+  <div class="mast-row"><h1 tabindex="-1" autofocus>{{ t('scope_reset.heading') }}</h1></div>
   <p class="lede">{{ t('scope_reset.lede') }}</p>
 </header>
 <article class="card">
@@ -16,6 +16,6 @@
 </article>
 <form method="post" action="/scopes/reset" class="composer-row confirm-row">
   <button type="submit" class="danger">{{ t('scope_reset.action') }}</button>
-  <a class="ghost-link" href="/?scope=global">{{ t('scope_reset.cancel') }}</a>
+  <a class="ghost-link" href="/?scope=global#scope-action">{{ t('scope_reset.cancel') }}</a>
 </form>
 {% endblock %}

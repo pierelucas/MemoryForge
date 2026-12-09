@@ -2,15 +2,21 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
+import sqlite3
+import tempfile
+import uuid
 import zipfile
+from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 
 import tomli_w
 
 from memoryforge import __version__
-from memoryforge.config import load_config
-from memoryforge.paths import config_path, data_dir, db_path, ensure_dirs
+from memoryforge.config import ConfigError, load_config
+from memoryforge.db import Store
+from memoryforge.paths import config_path, data_dir, db_path, ensure_dirs, sync_directory
 from memoryforge.service import get_service, reset
 
 ALLOWED = {"manifest.json", "config.toml", "memory.db"}
@@ -25,76 +31,77 @@ def create_backup(dest: Path, *, include_secrets: bool = True) -> Path:
     ensure_dirs()
     service = get_service()
     cfg = load_config()
-    stamp_dir = dest.parent
-    stamp_dir.mkdir(parents=True, exist_ok=True)
-    db_copy = stamp_dir / f".{dest.stem}.memory.db"
-    service.store.backup_to(db_copy)
-    try:
-        manifest = {
-            "format": FORMAT,
-            "app": "memoryforge",
-            "app_version": __version__,
-            "created_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
-            "embed_model": cfg.embed.model,
-            "secrets": include_secrets,
-        }
-        config_text = _config_text(include_secrets)
-        if dest.exists():
-            dest.unlink()
-        # Create the archive private from the first byte. It may hold the key.
-        handle = os.open(dest, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        os.close(handle)
-        with zipfile.ZipFile(dest, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-            archive.writestr("manifest.json", json.dumps(manifest, indent=2))
-            archive.writestr("config.toml", config_text)
-            archive.write(db_copy, "memory.db")
-        # The archive may contain the API key; keep it private.
-        os.chmod(dest, 0o600)
-    finally:
-        if db_copy.exists():
-            db_copy.unlink()
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    manifest = {
+        "format": FORMAT,
+        "app": "memoryforge",
+        "app_version": __version__,
+        "created_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
+        "embed_model": cfg.embed.model,
+        "secrets": include_secrets,
+    }
+    config_text = _config_text(include_secrets)
+    with tempfile.TemporaryDirectory(prefix=".memoryforge-backup-", dir=dest.parent) as work_dir:
+        db_copy = Path(work_dir) / "memory.db"
+        service.store.backup_to(db_copy)
+        staged = Path(work_dir) / "backup.zip"
+        # Create the archive with private permissions before writing any data.
+        fd = os.open(staged, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "wb") as handle:
+            with zipfile.ZipFile(handle, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+                archive.writestr("manifest.json", json.dumps(manifest, indent=2))
+                archive.writestr("config.toml", config_text)
+                archive.write(db_copy, "memory.db")
+            handle.flush()
+            os.fsync(handle.fileno())
+        staged.replace(dest)
     return dest
 
 
 def restore_backup(archive_path: Path) -> dict:
     if not archive_path.is_file():
         raise BackupError(f"Backup nicht gefunden: {archive_path}")
-    try:
-        with zipfile.ZipFile(archive_path) as archive:
-            _reject_unsafe(archive)
-            try:
-                manifest = json.loads(archive.read("manifest.json").decode("utf-8"))
-            except (KeyError, json.JSONDecodeError) as exc:
-                raise BackupError("manifest.json fehlt oder ist kein JSON.") from exc
-            if not isinstance(manifest, dict):
-                raise BackupError("manifest.json ist kein Objekt.")
-            if manifest.get("format") != FORMAT:
-                raise BackupError(
-                    f"Unbekanntes Backup-Format {manifest.get('format')!r}. Diese Version liest Format {FORMAT}."
-                )
-            if "memory.db" not in archive.namelist() or "config.toml" not in archive.namelist():
-                raise BackupError("Das Backup enthält nicht config.toml und memory.db.")
-            config_bytes = archive.read("config.toml")
-            db_bytes = archive.read("memory.db")
-    except zipfile.BadZipFile as exc:
-        raise BackupError("Das Backup ist kein gültiges ZIP.") from exc
-    if not db_bytes.startswith(b"SQLite format 3\x00"):
-        raise BackupError("memory.db im Backup ist keine SQLite-Datenbank.")
-
-    reset()
     ensure_dirs()
-    config_tmp = config_path().with_suffix(".toml.restore")
-    db_tmp = db_path().with_suffix(".db.restore")
-    # The config may hold the API key: never let it exist with umask rights.
-    _write_new_private(config_tmp, config_bytes)
-    _write_new_private(db_tmp, db_bytes)
-    # A stale WAL from the old database can be replayed onto the new file.
-    for suffix in ("-wal", "-shm", "-journal"):
-        db_path().with_name(db_path().name + suffix).unlink(missing_ok=True)
-    config_tmp.replace(config_path())
-    db_tmp.replace(db_path())
-    config_path().chmod(0o600)
-    db_path().chmod(0o600)
+    config = config_path()
+    database = db_path()
+    with (
+        tempfile.TemporaryDirectory(prefix=".memoryforge-restore-", dir=config.parent) as config_dir,
+        tempfile.TemporaryDirectory(prefix=".memoryforge-restore-", dir=database.parent) as db_dir,
+    ):
+        staged_config = Path(config_dir) / config.name
+        staged_db = Path(db_dir) / database.name
+        manifest = _stage_restore(archive_path, staged_config, staged_db)
+        reset()
+        try:
+            fd = os.open(database, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        except FileExistsError:
+            pass
+        else:
+            os.close(fd)
+        token = uuid.uuid4().hex
+        pending_config = config.parent / f".restore-{token}.toml"
+        with closing(sqlite3.connect(staged_db)) as source, closing(sqlite3.connect(database, timeout=1)) as target:
+            source.execute("CREATE TABLE IF NOT EXISTS restore_commit (token TEXT NOT NULL)")
+            source.execute("DELETE FROM restore_commit")
+            source.execute("INSERT INTO restore_commit VALUES (?)", (token,))
+            source.commit()
+            # In WAL mode this also refuses an idle competing connection,
+            # including an independently running stdio process.
+            target.execute("PRAGMA locking_mode=EXCLUSIVE")
+            target.execute("BEGIN EXCLUSIVE")
+            target.commit()
+            target.execute("PRAGMA synchronous=FULL")
+            staged_config.replace(pending_config)
+            sync_directory(config.parent)
+            try:
+                # The token and restored rows become visible in one SQLite commit.
+                source.backup(target)
+            except sqlite3.Error:
+                pending_config.unlink(missing_ok=True)
+                raise
+            pending_config.replace(config)
+            sync_directory(config.parent)
+        database.chmod(0o600)
     cfg = load_config()
     warning = ""
     if manifest.get("embed_model") and manifest.get("embed_model") != cfg.embed.model:
@@ -103,7 +110,6 @@ def restore_backup(archive_path: Path) -> dict:
             f"lokal ist {cfg.embed.model}. Danach `memoryforge reembed` ausführen."
         )
     try:
-        from memoryforge.db import Store
         from memoryforge.vault import rebuild
 
         store = Store(db_path())
@@ -123,11 +129,47 @@ def restore_backup(archive_path: Path) -> dict:
     }
 
 
+def _stage_restore(archive_path: Path, config: Path, database: Path) -> dict:
+    try:
+        with zipfile.ZipFile(archive_path) as archive:
+            _reject_unsafe(archive)
+            manifest = json.loads(archive.read("manifest.json").decode("utf-8"))
+            if not isinstance(manifest, dict) or type(manifest.get("format")) is not int or manifest["format"] != FORMAT:
+                raise BackupError("Unbekanntes Backup-Format. Diese Version liest Format 1.")
+            _write_new_private(config, archive.read("config.toml"))
+            load_config(config)
+            _write_new_private(database, b"")
+            with archive.open("memory.db") as source, database.open("wb") as target:
+                shutil.copyfileobj(source, target)
+        with database.open("rb") as handle:
+            if handle.read(16) != b"SQLite format 3\x00":
+                raise BackupError("memory.db im Backup ist keine SQLite-Datenbank.")
+        with closing(sqlite3.connect(database)) as conn:
+            layout = conn.execute(
+                "SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'memories'"
+            ).fetchone()
+            version = conn.execute("PRAGMA user_version").fetchone()[0]
+            if not layout or version != 0 or conn.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
+                raise BackupError("memory.db im Backup ist beschädigt oder hat ein unbekanntes Schema.")
+        with closing(Store(database)) as store:
+            store.conn.execute(
+                "SELECT id, uuid, scope, text, embedding, kind, source, confidence, pinned, forgotten, "
+                "superseded_by, tier, recalls, last_recalled_at, importance, created_at, updated_at FROM memories LIMIT 0"
+            )
+            store.list_dreams(None, limit=1)
+            store.personas_in(["global"])
+    except (zipfile.BadZipFile, KeyError, UnicodeError, json.JSONDecodeError, ConfigError, sqlite3.Error) as exc:
+        raise BackupError("Das Backup konnte nicht validiert werden.") from exc
+    return manifest
+
+
 def _write_new_private(path: Path, payload: bytes) -> None:
     path.unlink(missing_ok=True)
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "wb") as handle:
         handle.write(payload)
+        handle.flush()
+        os.fsync(handle.fileno())
     os.chmod(path, 0o600)
 
 
@@ -148,10 +190,10 @@ def _config_text(include_secrets: bool) -> str:
 
 
 def _reject_unsafe(archive: zipfile.ZipFile) -> None:
-    for info in archive.infolist():
-        name = info.filename
-        if name.endswith("/"):
-            raise BackupError(f"Unerwarteter Ordner im Backup: {name}")
-        parts = Path(name).parts
-        if name.startswith("/") or ".." in parts or name not in ALLOWED:
-            raise BackupError(f"Unerwarteter Eintrag im Backup: {name}")
+    members = archive.infolist()
+    if len(members) != len(ALLOWED) or {info.filename for info in members} != ALLOWED:
+        raise BackupError("Das Backup muss manifest.json, config.toml und memory.db genau einmal enthalten.")
+    for info in members:
+        limit = 2 * 1024**3 if info.filename == "memory.db" else 1024**2
+        if info.file_size > limit:
+            raise BackupError(f"Eintrag im Backup ist zu groß: {info.filename}")

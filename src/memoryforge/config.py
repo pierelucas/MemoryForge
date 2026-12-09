@@ -2,8 +2,9 @@ from __future__ import annotations
 
 import os
 from dataclasses import asdict, dataclass, field
+from pathlib import Path
 
-from memoryforge.paths import config_path, ensure_dirs
+from memoryforge.paths import config_path, ensure_dirs, finish_pending_restore
 
 try:
     import tomllib
@@ -121,14 +122,16 @@ class ConfigError(ValueError):
     """The config file exists but cannot be used."""
 
 
-def load_config() -> Config:
-    path = config_path()
+def load_config(path: Path | None = None) -> Config:
+    if path is None:
+        path = config_path()
+        finish_pending_restore(path)
     cfg = Config(path=path)
     if not path.exists():
         return cfg
     try:
         data = tomllib.loads(path.read_text(encoding="utf-8"))
-    except (tomllib.TOMLDecodeError, OSError) as exc:
+    except (tomllib.TOMLDecodeError, UnicodeError, OSError) as exc:
         raise ConfigError(f"Konfiguration {path} ist nicht lesbar: {exc}") from exc
     if not isinstance(data, dict):
         raise ConfigError(f"Konfiguration {path} enthält keine Tabelle.")

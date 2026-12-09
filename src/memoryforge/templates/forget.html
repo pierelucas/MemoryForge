@@ -2,7 +2,7 @@
 {% block title %}{{ t('forget.title') }}{% endblock %}
 {% block main %}
 <header class="mast">
-  <div class="mast-row"><h1>{{ t('forget.heading') }}</h1></div>
+  <div class="mast-row"><h1 tabindex="-1" autofocus>{{ t('forget.heading') }}</h1></div>
   <p class="lede">{{ t('forget.lede') }}</p>
 </header>
 <article class="card">
@@ -14,6 +14,6 @@
 </article>
 <form method="post" action="/memories/{{ memory.id }}/forget" class="composer-row confirm-row">
   <button type="submit" class="danger">{{ t('forget.action') }}</button>
-  <a class="ghost-link" href="/?scope={{ memory.scope | urlencode }}">{{ t('forget.cancel') }}</a>
+  <a class="ghost-link" href="/?scope={{ memory.scope | urlencode }}#memory-{{ memory.id }}">{{ t('forget.cancel') }}</a>
 </form>
 {% endblock %}

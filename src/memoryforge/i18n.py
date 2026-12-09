@@ -10,6 +10,7 @@ DEFAULT_LANG = "en"
 
 EN: dict[str, str] = {
     # Navigation
+    "nav.tools": "Notebook tools",
     "nav.scopes": "Scopes",
     "nav.all": "All",
     "nav.global": "Global",
@@ -118,7 +119,7 @@ EN: dict[str, str] = {
     "settings.test": "Test connection",
     "settings.dream": "Dream",
     "settings.move": "Move",
-    "settings.move_hint": "The zip contains database and configuration. With the key you can continue on the new machine right away. Without the key the archive is easier to share, but you have to enter the key there again. The JSON file is memories only.",
+    "settings.move_hint": "Both ZIP options include the database and configuration. The option with the API key includes it in plain text. The JSON export contains active memories.",
     "settings.backup_key": "Backup with key",
     "settings.backup_no_key": "Backup without key",
     "settings.export_json": "Memories as JSON",
@@ -158,6 +159,9 @@ EN: dict[str, str] = {
     "files.heading": "Files",
     "files.lede": "A readable projection, same idea as USER.md, MEMORY.md, daily notes, and DREAMS.md. Editing a file does not change memory.",
     "files.empty": "Nothing written for this file yet.",
+    "files.read_error": "The file could not be read. Try reloading or run memoryforge vault.",
+    "files.unknown": "This file is unavailable.",
+    "files.repair": "SQLite is current. The Markdown vault needs repair. Run memoryforge vault.",
     "files.index": "All scopes",
     "persona.title": "Persona · MemoryForge",
     "persona.heading": "Persona",
@@ -170,6 +174,8 @@ EN: dict[str, str] = {
     "persona.soul": "Voice",
     "persona.soul_hint": "Tone, stance, boundaries. What should change how the agent works, not a second memory log.",
     "persona.soul_placeholder": "Be precise. Have a take. No filler.",
+    "persona.inherited": "The preview includes global persona settings inherited by this project.",
+    "persona.example": "Be precise. Explain decisions with evidence.\nRespect project conventions and keep secrets out of memory.",
     "persona.save": "Save persona",
     "persona.starter": "Insert starter",
     "persona.card": "Session card",
@@ -181,6 +187,7 @@ EN: dict[str, str] = {
 
 DE: dict[str, str] = {
     # Navigation
+    "nav.tools": "Notizbuch-Werkzeuge",
     "nav.scopes": "Scopes",
     "nav.all": "Alle",
     "nav.global": "Global",
@@ -289,7 +296,7 @@ DE: dict[str, str] = {
     "settings.test": "Verbindung prüfen",
     "settings.dream": "Träumen",
     "settings.move": "Umzug",
-    "settings.move_hint": "Das ZIP enthält Datenbank und Konfiguration. Mit Key kannst du auf dem neuen Rechner direkt weiterarbeiten. Ohne Key teilst du das Archiv leichter, musst den Schlüssel dort neu eintragen. Die JSON-Datei enthält nur Erinnerungen.",
+    "settings.move_hint": "Beide ZIP-Optionen enthalten Datenbank und Konfiguration. Die Option mit API-Schlüssel enthält den Schlüssel im Klartext. Der JSON-Export enthält aktive Erinnerungen.",
     "settings.backup_key": "Backup mit Key",
     "settings.backup_no_key": "Backup ohne Key",
     "settings.export_json": "Erinnerungen als JSON",
@@ -329,6 +336,9 @@ DE: dict[str, str] = {
     "files.heading": "Dateien",
     "files.lede": "Eine lesbare Projektion, dieselbe Idee wie USER.md, MEMORY.md, Tagesnotizen und DREAMS.md. Eine Datei zu bearbeiten ändert die Erinnerung nicht.",
     "files.empty": "Für diese Datei steht noch nichts.",
+    "files.read_error": "Die Datei konnte nicht gelesen werden. Lade die Seite neu oder führe memoryforge vault aus.",
+    "files.unknown": "Diese Datei ist nicht verfügbar.",
+    "files.repair": "SQLite ist aktuell. Die Markdown-Dateien müssen neu erstellt werden. Führe memoryforge vault aus.",
     "files.index": "Alle Scopes",
     "persona.title": "Persona · MemoryForge",
     "persona.heading": "Persona",
@@ -341,6 +351,8 @@ DE: dict[str, str] = {
     "persona.soul": "Stimme",
     "persona.soul_hint": "Haltung und Grenzen. Was die Arbeit ändern soll, kein zweites Gedächtnis.",
     "persona.soul_placeholder": "Präzise. Eine Haltung. Kein Fülltext.",
+    "persona.inherited": "Die Vorschau enthält globale Persona-Einstellungen, die für dieses Projekt gelten.",
+    "persona.example": "Schreibe präzise. Begründe Entscheidungen mit Belegen.\nBeachte Projektkonventionen und speichere keine Zugangsdaten.",
     "persona.save": "Persona speichern",
     "persona.starter": "Starter einsetzen",
     "persona.card": "Session-Karte",
