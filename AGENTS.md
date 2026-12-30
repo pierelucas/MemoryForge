@@ -15,3 +15,11 @@
 2. Verwende `<typ>/<kurzer-kebab-name>` gemäß [Beitragsleitfaden](CONTRIBUTING.md). Halte zusammengehörige Tests und Dokumentation im selben PR. Nutze für ein neues Thema einen neuen Worktree.
 3. Prüfe den Diff, führe die oben genannten Tests aus und committe gezielt. Pushe den Themenbranch und eröffne einen Pull Request gegen `main`. Prüfe Basis, Head und URL. Melde fehlgeschlagene Prüfungen oder blockierte Schritte ausdrücklich. Kein eigenmächtiger Merge oder Force-Push.
 4. Bei Arbeiten an Projektkontext oder Skills lies den [Folgeplan](docs/PROJECT_MEMORY_SKILLS.md). Prüfe vor jedem Schritt, welche Teile bereits implementiert sind. Geplante Schnittstellen sind keine verfügbaren Werkzeuge.
+
+## High-Throughput-Modus (Standard)
+
+- Definiere vor dem ersten Edit ein überprüfbares Ergebnis und die betroffenen Module. Lies zusammengehörige Dateien und Tests gebündelt. Parallelisiere unabhängige Lese- und Prüfschritte, begrenze lokale schwere Prozesse auf einen pro Worktree. Keine konkurrierenden Schreibzugriffe.
+- Bearbeite einen zusammenhängenden Arbeitsschritt pro Patch. Vermeide wiederholte Vollscans, Neuinstallationen, Formatierung fremder Dateien und Pushes nach jedem Zwischenschritt. Verwende die Worktree-venv erneut, solange die Abhängigkeiten gleich bleiben.
+- Nutze während der Entwicklung `scripts/check.sh fast tests/test_search.py` mit passenden Testzielen. Ohne Argumente nach fast läuft die Kernauswahl. Bei Fehlern zuerst den kleinsten reproduzierbaren Test ausführen. Nach zwei erfolglosen Korrekturen am selben Fehler Ursache und Annahmen neu prüfen, keine unveränderten Wiederholungsschleifen.
+- Führe für den fertigen Stand einmal `scripts/check.sh full` aus. Das deckt die oben geforderten lokalen pytest- und Ruff-Läufe ab. Zusätzliche Paket-, Restore- und UI-Prüfungen bleiben verbindlich, soweit betroffen. Nach Änderungen nur ungültig gewordene Ergebnisse neu erheben.
+- Prüfe den gestagten Diff und pushe gebündelt. Verfolge die Checks des aktuellen PR-Commits. Lies bei Fehlern zunächst den betroffenen Job. Nur eindeutig vorübergehende Infrastrukturfehler rechtfertigen einen unveränderten Wiederanlauf. Dokumentiere offene Risiken und blockierte Prüfungen.

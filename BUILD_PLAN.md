@@ -50,4 +50,4 @@ Die Grundkomponenten können nach der Baseline beginnen. Einstellungen und Statu
 | Assistive Technik | Orca 46.1 mit Chromium in einem isolierten Display geprüft. Die Sprachausgabe enthielt Suchfeld, Suchbutton, Formularfehler, Löschüberschrift und Abbrechen-Link. |
 | Einstiegspunkte | CLI, MCP über stdio und Streamable HTTP sowie das Notebook griffen auf dieselben globalen und projektbezogenen Testdaten zu. |
 
-Der [CI-Workflow](.github/workflows/ci.yml) führt die Tests bei Push und Pull Request aus. Die aktuelle Abnahme stammt aus lokalen Linux-Läufen. macOS, Windows, weitere Browser und weitere Screenreader bleiben außerhalb dieser Stichprobe.
+Der [CI-Workflow](.github/workflows/ci.yml) führt die Tests bei Push auf main, Pull Request, Merge-Gruppe und manuellem Start aus. Die aktuelle Abnahme stammt aus lokalen Linux-Läufen. macOS, Windows, weitere Browser und weitere Screenreader bleiben außerhalb dieser Stichprobe.

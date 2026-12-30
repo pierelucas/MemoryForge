@@ -2,7 +2,14 @@ name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
+  merge_group:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -10,33 +17,67 @@ permissions:
 jobs:
   package:
     runs-on: ubuntu-latest
+    timeout-minutes: 12
     strategy:
+      fail-fast: false
       matrix:
-        python: ['3.10', '3.12']
+        python: ['3.10', '3.12', '3.14']
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: pyproject.toml
       - run: uv venv --python "${{ matrix.python }}"
       - run: uv pip install -e ".[dev]"
-      - run: .venv/bin/python -m pytest -q
-      - run: .venv/bin/ruff check src tests scripts browser_tests
+      - name: Test and report coverage on Python 3.12
+        run: |
+          if [[ "${{ matrix.python }}" == "3.12" ]]; then
+            .venv/bin/python -m pytest -q --cov=memoryforge --cov-report=term-missing --cov-report=xml
+          else
+            .venv/bin/python -m pytest -q
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.python == '3.12'
+        with:
+          name: coverage
+          path: coverage.xml
+          retention-days: 7
       - run: uv build
       - name: Smoke-test the installed wheel
         run: |
           uv venv --python "${{ matrix.python }}" /tmp/memoryforge-wheel
           uv pip install --python /tmp/memoryforge-wheel/bin/python dist/*.whl
           /tmp/memoryforge-wheel/bin/memoryforge --help
-      - name: Check shell scripts
-        run: |
-          bash -n install.sh
-          bash -n uninstall.sh
-          shellcheck install.sh uninstall.sh
 
-  notebook:
+  quality:
     runs-on: ubuntu-latest
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: pyproject.toml
+      - run: uv venv --python 3.12
+      - run: uv pip install -e ".[dev]"
+      - run: .venv/bin/ruff check src tests scripts browser_tests
+      - name: Check shell scripts
+        run: |
+          for script in install.sh uninstall.sh scripts/*.sh; do
+            bash -n "$script"
+          done
+          shellcheck install.sh uninstall.sh scripts/*.sh
+
+  notebook:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: pyproject.toml
       - run: uv venv --python 3.12
       - run: uv pip install -e ".[dev]" pytest playwright==1.65.3
       - run: .venv/bin/playwright install --with-deps chromium
@@ -49,4 +90,5 @@ jobs:
         if: always()
         with:
           name: notebook-screenshots
+          retention-days: 7
           path: /tmp/memoryforge-screenshots

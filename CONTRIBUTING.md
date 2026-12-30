@@ -46,3 +46,11 @@ gh pr view --json url,baseRefName,headRefName,state
 ```
 
 Submit the browser form before verifying the PR. Agents can pass `--title` and `--body` instead of `--web`. Describe the problem, behavior, test results, compatibility and rollback. Include screenshots for visible changes. Keep review fixes on the same branch. After merge, check for uncommitted files and remove only your clean worktree from the original checkout with `git worktree remove ../mf-project-registry`.
+
+## High-throughput mode
+
+Use the worktree environment from setup. During iteration run `scripts/check.sh fast` for Ruff and a fail-fast selection covering memory, search, MCP and safety. Supply pytest paths or node IDs to replace that selection, e.g. `scripts/check.sh fast tests/test_backup.py`. Before pushing, run `scripts/check.sh full` once in place of the separate pytest and Ruff commands above. It also checks Bash syntax. Keep package, restore and browser checks for affected changes.
+
+[CI](.github/workflows/ci.yml) runs on pull requests, merge groups, main pushes and manual dispatch. Superseded PR runs are cancelled. Open a draft PR for early feedback on a topic branch. Review results with `gh pr checks --watch`. Python 3.10, 3.12 and 3.14 run the test suite, build distributions and smoke-test the installed wheel. The 3.12 job publishes coverage XML. Parallel jobs check Ruff, ShellCheck and the Chromium notebook with axe. Screenshots and coverage expire after seven days.
+
+[Dependency audit](.github/workflows/dependencies.yml) checks the resolved Python 3.12 runtime and dev dependencies weekly, manually and on PRs changing the manifest or audit workflow. It excludes the optional embedding stack. A failed audit needs triage before updating constraints.
