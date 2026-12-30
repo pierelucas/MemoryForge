@@ -1,6 +1,6 @@
 # Projektgedächtnis und selbstlernende Skills
 
-**Status · Entwurf ab 0.6.0.** Alle folgenden APIs, Tabellen und Standardwerte sind Vorschläge. P0 bis P7 in Reihenfolge bearbeiten. Pro Paket einen eigenen Branch, Worktree und PR gemäß [CONTRIBUTING.md](../CONTRIBUTING.md) anlegen. Erst nach Merge auf dem aktualisierten main fortfahren. Bei Aufteilung gilt der Ablauf für jeden Teil.
+**Status · P0 und P1 umgesetzt.** Ab P2 sind APIs, Tabellen und Standardwerte Vorschläge. P0 bis P7 in Reihenfolge bearbeiten. Pro Paket einen eigenen Branch, Worktree und PR gemäß [CONTRIBUTING.md](../CONTRIBUTING.md) anlegen. Erst nach Merge auf dem aktualisierten main fortfahren. Bei Aufteilung gilt der Ablauf für jeden Teil.
 
 ## Ziel und Beispiel
 
@@ -10,11 +10,20 @@ Ein Projekt „Shop“ umfasst die Repositories api und web sowie einen Ordner f
 
 ## P0 · test/scope-contract
 
+Abgeschlossen in PR #3. Die Referenzdatenbank liegt als SQL-Schema in `tests/fixtures/schema_060.sql`. Die künftigen Resolver-Fälle stehen in `tests/conftest.py`.
+
 - In `tests/test_memory.py`, `test_mcp.py`, `test_search.py` und `test_migration.py` die bisherigen Regeln erfassen. Insbesondere gibt `scope.py:detect_scope` ohne Origin global zurück. `normalize_scope` macht aus all und * einen Leerwert. `service.py` verwendet Leerwerte je nach Operation unterschiedlich.
 - Mit temporären Git-Repositories, zwei Worktrees, einem Ordner ohne Git und einer synthetischen 0.6.0-Datenbank Referenzen erzeugen. UUIDs, Texte, FTS-Treffer, Pins, Ersetzungen, vergessene Einträge, Personas, Dreams sowie JSON und ZIP vor Migration vergleichen können.
 - Abnahme — bestehende Tests grün. Für alle folgenden Fälle Eingaben und Sollwerte als parametrisierte Testdaten bereitstellen. Verhalten jeweils im implementierenden PR aktiv testen.
 
 ## P1 · feat/project-registry
+
+Umgesetzt in PR #4. Die automatische Scope-Auflösung bleibt bis P2 unverändert. Die folgenden Methoden sind intern. CLI, MCP und Notebook folgen in P3.
+
+- `MemoryService.bindings` stellt das Register aus [projects.py](../src/memoryforge/projects.py) bereit. `root(path)` sucht den tiefsten bestätigten Vorfahren. `repo(path)` prüft Git-Identität und Origin. P2 muss vor der Root-Suche die Git-Grenze prüfen und bei Konflikten abbrechen.
+- `preview_root(path, project_id)` und `preview_repo(path, project_id)` liefern alte und neue Zuordnung sowie Anzahlen für Erinnerungen einschließlich Historie, Dreams und Personas. `confirm(preview)` prüft den Stand erneut und schreibt atomar. Bei geänderten Zahlen oder Bindungen eine neue Vorschau anfordern.
+- Zum Lösen `preview_root(path, None)` oder `preview_detach_repo(repo_scope)` bestätigen. Nach Origin-Wechsel bleibt der alte Scope für andere Klone erhalten. Keine Inhalte werden zwischen Scopes verschoben.
+- Beim ZIP-Restore markiert `pending_paths` lokale Pfade bis zur erneuten Bestätigung. Das ZIP enthält auch bei ausgeschlossenen API-Schlüsseln lokale Pfadnamen. Die Tests stehen in [test_projects.py](../tests/test_projects.py).
 
 In `db.py` eine wiederholbare, transaktionale Migration ergänzen. Bestehende Scope-Strings und Fremdverweise unverändert lassen. Vorab nach Kollisionen mit dem neuen Präfix suchen. Bei Konflikten abbrechen und betroffene IDs zur manuellen Auflösung nennen.
 

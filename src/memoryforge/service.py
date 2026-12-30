@@ -12,6 +12,7 @@ from memoryforge.db import Store, clamp_limit, cosine, fts_query
 from memoryforge.embed import Embedder, get_embedder
 from memoryforge.llm import ChatLLM, LLMError
 from memoryforge.paths import db_path
+from memoryforge.projects import ProjectBindings
 from memoryforge.safety import contains_secret, redact
 from memoryforge.scope import detect_scope, normalize_scope
 
@@ -34,11 +35,31 @@ class MemoryService:
     def __init__(self, cfg: Config, store: Store | None = None, embedder: Embedder | None = None, llm=None) -> None:
         self.cfg = cfg
         self.store = store or Store(db_path())
+        self.bindings = ProjectBindings(self.store)
         self.embedder = embedder or get_embedder(cfg.embed.model)
         self.llm = llm if llm is not None else ChatLLM(cfg)
 
     def close(self) -> None:
         self.store.close()
+
+    @staticmethod
+    def _project_name(name: str) -> str:
+        name = name.strip()
+        if not name or contains_secret(name):
+            raise ValueError("Invalid project name")
+        return name
+
+    def create_project(self, name: str) -> str:
+        return self.store.create_project(self._project_name(name))
+
+    def list_projects(self, *, include_archived: bool = False) -> list[dict]:
+        return self.store.list_projects(include_archived=include_archived)
+
+    def rename_project(self, project_id: str, name: str) -> None:
+        self.store.rename_project(project_id, self._project_name(name))
+
+    def archive_project(self, project_id: str) -> None:
+        self.store.archive_project(project_id)
 
     def add(
         self,

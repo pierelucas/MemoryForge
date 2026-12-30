@@ -28,7 +28,7 @@ Die Test-Fixtures isolieren Daten- und Konfigurationspfade und verwenden den Has
 
 ## Zielarchitektur für Projekte und Skills
 
-Der [Umsetzungsplan](PROJECT_MEMORY_SKILLS.md) erweitert den Stand 0.6.0. Heute liefert `detect_scope()` ohne nutzbares Git-Origin den Wert `global`. Ein unabhängiges Projektregister und versionierte Skills sind geplant.
+Der [Umsetzungsplan](PROJECT_MEMORY_SKILLS.md) erweitert den Stand 0.6.0. Heute liefert `detect_scope()` ohne nutzbares Git-Origin den Wert `global`. Das Projektregister ist als interne Servicefunktion verfügbar. [projects.py](../src/memoryforge/projects.py) verwaltet kanonische Ordner, gemeinsame Git-Verzeichnisse und Repo-Zuordnungen. Eine Vorschau wird innerhalb einer SQLite-Schreibtransaktion erneut geprüft. Nach Restore bleiben lokale Pfade bis zur Bestätigung gesperrt. Die Anbindung an die automatische Kontextwahl und versionierte Skills folgen in späteren Phasen.
 
 | Grenze | Geplante Verantwortung |
 | --- | --- |
