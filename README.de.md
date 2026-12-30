@@ -314,6 +314,8 @@ Das Skript lässt `uv` und deine Agenten-Konfigurationen in Ruhe; den Eintrag `m
 
 ## Entwicklung
 
+Der [Beitragsleitfaden](CONTRIBUTING.md) beschreibt den verbindlichen Ablauf mit Branch, Worktree und Pull Request. Der [Plan für Projektgedächtnis und Skills](docs/PROJECT_MEMORY_SKILLS.md) beschreibt geplante Funktionen.
+
 ```bash
 uv venv
 uv pip install -e ".[dev]"    # ,embed ergänzen für lokale semantische Suche

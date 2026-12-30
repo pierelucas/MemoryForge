@@ -1,5 +1,7 @@
 # Build-Plan
 
+Nächster Ausbau nach 0.6.0 — [Projektgedächtnis und selbstlernende Skills](docs/PROJECT_MEMORY_SKILLS.md). Die folgenden Abschnitte dokumentieren den bisherigen Plan.
+
 Der Plan setzt die Befunde aus dem [Audit](docs/AUDIT.md) und das Zielbild aus [Design.md](Design.md) in prüfbare Arbeitspakete um. MF-01 bis MF-07 sind umgesetzt und lokal abgenommen. MF-06 wurde bereits beim Abgleich von README, CLI-Ausgabe und MCP-Anweisungen behoben.
 
 ## 1. Baseline und CI · MF-07
