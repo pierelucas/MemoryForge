@@ -14,7 +14,7 @@ from memoryforge.llm import ChatLLM, LLMError
 from memoryforge.paths import db_path
 from memoryforge.projects import ProjectBindings
 from memoryforge.safety import contains_secret, redact
-from memoryforge.scope import detect_scope, normalize_scope
+from memoryforge.scope import Context, ScopeError, normalize_scope, resolve
 
 _guard = threading.Lock()
 _service: MemoryService | None = None
@@ -61,6 +61,14 @@ class MemoryService:
     def archive_project(self, project_id: str) -> None:
         self.store.archive_project(project_id)
 
+    def context(self, scope=None, *, cwd=None, repo_scope=None, include_global=False) -> Context:
+        return resolve(self.bindings, scope, cwd=cwd, repo_scope=repo_scope, include_global=include_global)
+
+    def _target(self, scope, detect=False):
+        if scope is None and not detect:
+            scope = "global"
+        return self.context(scope, cwd=Path.cwd() if detect else None).write_scope
+
     def add(
         self,
         text: str,
@@ -72,15 +80,13 @@ class MemoryService:
         cleaned = redact(text)
         if not cleaned:
             raise MemoryError("error.empty_text", "Leerer Text.")
-        resolved = normalize_scope(scope) if scope else ""
-        if not resolved:
-            resolved = detect_scope() if detect else "global"
+        resolved = self._target(scope, detect)
         exact = self.store.find_exact(resolved, cleaned)
         if exact:
             return {"memories": [exact], "noop": True, "llm": False}
 
         use_llm = bool(self.cfg.llm.enabled)
-        neighbors = self.search(cleaned, scope=resolved, limit=5, include_global=False)
+        neighbors = self.search(cleaned, scope=resolved, limit=5, exact_scope=True)
         strong = [item for item in neighbors if item.get("score", 0) >= 0.86 and item["text"].strip().lower() != cleaned.lower()]
         if not use_llm or (_atomic(cleaned) and not strong):
             memory = self._insert(cleaned, resolved, "fact", source, confidence=1.0)
@@ -160,9 +166,7 @@ class MemoryService:
         cleaned = redact(text)
         if not cleaned:
             raise MemoryError("error.empty_text", "Leerer Text.")
-        resolved = normalize_scope(scope) if scope else ""
-        if not resolved:
-            resolved = detect_scope() if detect else "global"
+        resolved = self._target(scope, detect)
         exact = self.store.find_exact(resolved, cleaned)
         if exact:
             return {"memories": [exact], "noop": True, "llm": False}
@@ -198,11 +202,13 @@ class MemoryService:
         limit: int = 8,
         include_global: bool | None = None,
         record: bool = False,
+        exact_scope: bool = False,
     ) -> list[dict]:
         limit = clamp_limit(limit, 200)
-        resolved = normalize_scope(scope) if scope else ""
-        if include_global is None:
-            include_global = bool(resolved) and resolved != "global"
+        resolved = scope if isinstance(scope, Context) else normalize_scope(scope)
+        if resolved and not exact_scope:
+            resolved = self.context(resolved, include_global=include_global).read_scopes
+        include_global = False
         cleaned = query.strip()
         if not cleaned:
             return self.store.list_memories(scope=resolved or None, include_global=include_global, limit=limit)
@@ -255,28 +261,27 @@ class MemoryService:
                 row["recalls"] = int(row.get("recalls") or 0) + 1
         return found
 
-    def brief(self, scope: str | None = None, *, detect: bool = False) -> dict:
-        resolved = normalize_scope(scope) if scope else ""
-        if not resolved and detect:
-            resolved = detect_scope()
-        include_global = bool(resolved) and resolved != "global"
-        pinned = self.store.list_memories(scope=resolved or None, include_global=include_global, limit=8, pinned_only=True)
+    def brief(self, scope=None, *, detect=False, include_global=False) -> dict:
+        ctx = self.context(scope, cwd=Path.cwd() if detect else None, include_global=include_global) if scope or detect else None
+        resolved = ctx.write_scope if ctx else ""
+        reads = ctx.read_scopes if ctx else None
+        pinned = self.store.list_memories(scope=reads, include_global=include_global, limit=8, pinned_only=True)
         directives = self.store.list_memories(
-            scope=resolved or None,
+            scope=reads,
             include_global=include_global,
             limit=6,
             tier="durable",
             kind="preference",
         )
         durable = self.store.list_memories(
-            scope=resolved or None,
+            scope=reads,
             include_global=include_global,
             limit=8,
             tier="durable",
         )
         since = (datetime.now(timezone.utc) - timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
         daily = self.store.list_recent_daily(
-            scope=resolved or None,
+            scope=reads,
             include_global=include_global,
             since=since.isoformat(),
             limit=6,
@@ -295,7 +300,7 @@ class MemoryService:
                     break
             if len(memories) >= 12:
                 break
-        persona = self.persona_view(resolved or None)
+        persona = self.persona_view(ctx)
         if resolved:
             self._sync(resolved)
             if include_global:
@@ -325,24 +330,22 @@ class MemoryService:
             "files": files,
         }
 
-    def persona_view(self, scope: str | None) -> dict:
-        resolved = scope or ""
-        wanted = ["global"]
-        if resolved and resolved != "global":
-            wanted.append(resolved)
-        stored = self.store.personas_in(wanted)
-        view = {
-            "global": stored.get("global") or {"identity": "", "soul": ""},
-            "project": None,
-        }
-        if resolved and resolved != "global":
-            view["project"] = stored.get(resolved) or {"identity": "", "soul": ""}
-        return view
+    def persona_view(self, scope: str | Context | None) -> dict:
+        ctx = self.context(scope or "global")
+        stored = self.store.personas_in(list(ctx.read_scopes))
+        empty = {"identity": "", "soul": ""}
+        project = None
+        if ctx.write_scope != "global":
+            project = {
+                slot: next((stored[key][slot] for key in ctx.read_scopes if key != "global" and stored[key][slot]), "")
+                for slot in empty
+            }
+        return {"global": stored.get("global", empty), "project": project}
 
     def set_persona(self, scope: str, slot: str, text: str) -> dict | None:
         from memoryforge.persona import PersonaError, clean_persona, normalize_slot
 
-        resolved = normalize_scope(scope) or "global"
+        resolved = self._target(scope)
         try:
             chosen = normalize_slot(slot)
             cleaned = clean_persona(chosen, text)
@@ -357,7 +360,9 @@ class MemoryService:
         return row
 
     def list_memories(self, scope: str | None = None, limit: int = 50, *, tier: str | None = None) -> list[dict]:
-        resolved = normalize_scope(scope) if scope else ""
+        resolved = scope if isinstance(scope, Context) else normalize_scope(scope)
+        if resolved:
+            resolved = self.context(resolved).read_scopes
         return self.store.list_memories(
             scope=resolved or None,
             include_global=False,
@@ -369,9 +374,9 @@ class MemoryService:
         resolved = normalize_scope(scope) if scope else ""
         return self.store.list_dreams(resolved or None, limit=limit)
 
-    def forget(self, memory_id: str) -> None:
+    def forget(self, memory_id: str, *, scope=None) -> None:
         current = self.store.get(memory_id)
-        self.store.forget(memory_id)
+        self.store.forget(memory_id, self._target(scope) if scope is not None else None)
         if current:
             self._sync(current["scope"])
 
@@ -417,21 +422,23 @@ class MemoryService:
         self._sync("global")
         return counts["memories"]
 
-    def pin(self, memory_id: str, pinned: bool = True) -> dict:
-        row = self.store.set_pinned(memory_id, pinned)
+    def pin(self, memory_id: str, pinned: bool = True, *, scope=None) -> dict:
+        row = self.store.set_pinned(memory_id, pinned, self._target(scope) if scope is not None else None)
         self._sync(row["scope"])
         return row
 
-    def update(self, memory_id: str, text: str, scope: str | None = None) -> dict:
+    def update(self, memory_id: str, text: str, scope=None, *, move=False) -> dict:
         current = self.store.get(memory_id)
         if current is None:
+            raise KeyError(memory_id)
+        if scope is not None and not move and self._target(scope) != current["scope"]:
             raise KeyError(memory_id)
         if current["forgotten"] or current["superseded_by"]:
             raise MemoryError("error.inactive", "Diese Erinnerung ist nicht mehr aktiv.")
         cleaned = redact(text)
         if not cleaned:
             raise MemoryError("error.empty_text", "Leerer Text.")
-        target = normalize_scope(scope) if scope else current["scope"]
+        target = self._target(scope) if scope is not None else current["scope"]
         if not target:
             raise MemoryError("error.invalid_scope", "Ungültiger Scope.")
         # The same text must stay unique within a scope, whether the row is
@@ -444,7 +451,7 @@ class MemoryService:
                 scope=target,
             )
         embedding = self.embedder.embed_many([cleaned])[0]
-        updated = self.store.update_text(memory_id, cleaned, embedding, scope=target)
+        updated = self.store.update_text(memory_id, cleaned, embedding, scope=target, expected_scope=current["scope"])
         self._sync(current["scope"], updated["scope"])
         return updated
 
@@ -459,6 +466,8 @@ class MemoryService:
                 "message": "KI ist aus. Dreaming hat nichts geändert.",
             }
         resolved = normalize_scope(scope) if scope else ""
+        if scope is not None and not resolved:
+            raise ScopeError("scope_invalid")
         # Dream over every active row. The old 80-row page silently skipped
         # older memories once a scope grew.
         rows = self.store.all_active(resolved or None)

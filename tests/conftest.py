@@ -47,7 +47,7 @@ def scope_tree(tmp_path, monkeypatch):
     return repo, linked, docs, git
 
 
-# P2 will consume these cases against the resolver. None means selection required.
+# Resolver cases. None means selection required.
 @pytest.fixture(
     params=[
         ("bound-api", "api", ("api", "shop")),

@@ -1,3 +1,5 @@
+import pytest
+
 from memoryforge.config import load_config
 from memoryforge.db import fts_query
 from memoryforge.embed import Embedder, FastEmbedder, HashEmbedder
@@ -69,14 +71,16 @@ def test_unknown_embedding_model_has_no_cutoff():
     assert FastEmbedder("BAAI/bge-small-en-v1.5").min_similarity == 0.6
 
 
-def test_legacy_empty_scope_reads_all_but_writes_global():
+def test_all_is_read_only_and_global_is_opt_in():
     service = _service({})
     api = "project:github.com/acme/api"
     web = "project:github.com/acme/web"
     service.add("Api currency", scope=api)
     service.add("Web currency", scope=web)
-    assert service.add("Default currency", scope="*")["memories"][0]["scope"] == "global"
+    with pytest.raises(ValueError):
+        service.add("Default currency", scope="*")
+    service.add("Default currency", scope="global")
     for query in ("", "currency"):
         assert {r["scope"] for r in service.search(query, scope="all")} == {api, web, "global"}
-        assert {r["scope"] for r in service.search(query, scope=api)} == {api, "global"}
-        assert {r["scope"] for r in service.search(query, scope=api, include_global=False)} == {api}
+        assert {r["scope"] for r in service.search(query, scope=api, include_global=True)} == {api, "global"}
+        assert {r["scope"] for r in service.search(query, scope=api)} == {api}

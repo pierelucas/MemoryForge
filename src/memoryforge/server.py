@@ -384,7 +384,7 @@ def create_app() -> FastAPI:
             raise HTTPException(status_code=404)
         target = scope_custom.strip() or memory_scope
         try:
-            row = service.update(memory_id, text, scope=target or None)
+            row = service.update(memory_id, text, scope=target or None, move=True)
         except KeyError:
             raise HTTPException(status_code=404) from None
         except ValueError as exc:

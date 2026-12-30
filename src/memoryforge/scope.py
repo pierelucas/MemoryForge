@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import os
 import re
 import subprocess
+from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -111,3 +113,95 @@ def scope_path_label(scope: str) -> str:
         parts = rest.split("/", 1)
         return parts[1] if len(parts) == 2 and parts[1] else rest
     return scope
+
+
+class ScopeError(ValueError):
+    def __init__(self, code: str):
+        self.code = code
+        super().__init__(code)
+
+
+@dataclass(frozen=True)
+class Context:
+    repo_scope: str | None
+    project_scope: str | None
+    write_scope: str
+    read_scopes: tuple[str, ...]
+    reason: str
+
+    @property
+    def skill_scope(self) -> str:
+        if self.write_scope == "global":
+            raise ScopeError("scope_invalid")
+        return self.repo_scope or self.write_scope
+
+
+def _inside_git(path: Path) -> bool:
+    ceilings = set(os.environ.get("GIT_CEILING_DIRECTORIES", "").split(os.pathsep))
+    for parent in (path, *path.parents):
+        if parent != path and str(parent) in ceilings:
+            break
+        marker = parent / ".git"
+        if marker.is_file() or marker.is_symlink() or (marker / "HEAD").exists():
+            return True
+    return False
+
+
+def resolve(bindings, scope=None, *, cwd=None, repo_scope=None, include_global=False) -> Context:
+    """Only trusted local callers supply cwd. A missing HTTP target has no fallback."""
+    if isinstance(scope, Context):
+        return scope
+    target = normalize_scope(scope)
+    if scope is not None and not target:
+        raise ScopeError("scope_invalid")
+    if target and scope.strip().lower().startswith(("project:/", "project:\\")):
+        raise ScopeError("scope_invalid")
+    repo = normalize_scope(repo_scope) or None
+    project = None
+    reason = "explicit"
+    try:
+        if cwd is not None and not target and not repo:
+            path = Path(cwd).resolve(strict=True)
+            root = bindings.root(path)
+            if _inside_git(path):
+                binding = bindings.repo(path)
+                if not binding:
+                    raise ScopeError("scope_required")
+                if root and binding.project_id and root.project_id != binding.project_id:
+                    raise ScopeError("scope_conflict")
+                repo = binding.key
+                reason = "git"
+            elif root:
+                target = root.project_scope
+                reason = "root"
+        if target.startswith("project:"):
+            if repo and repo != target:
+                raise ScopeError("scope_conflict")
+            repo = target
+        if repo:
+            if not re.fullmatch(r"project:[^/\s\\?#@]+(?:/[^/\s\\?#@]+)+", repo) or any(
+                part in (".", "..") for part in repo[8:].split("/")
+            ):
+                raise ScopeError("scope_invalid")
+            project = bindings.by_scope(repo).project_scope
+            target = target or repo
+        if not target:
+            raise ScopeError("scope_required")
+        if target.startswith("workspace:"):
+            if repo and project != target:
+                raise ScopeError("scope_conflict")
+            if not bindings.active(target[10:]):
+                raise ScopeError("scope_invalid")
+            project = target
+        elif target not in (repo, "global"):
+            raise ScopeError("scope_invalid")
+    except ScopeError:
+        raise
+    except (OSError, ValueError, RuntimeError) as exc:
+        raise ScopeError("scope_conflict") from exc
+    reads = [target]
+    if target == repo and project:
+        reads.append(project)
+    if include_global and target != "global":
+        reads.append("global")
+    return Context(repo, project, target, tuple(reads), reason)
