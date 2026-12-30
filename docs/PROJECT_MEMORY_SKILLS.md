@@ -1,6 +1,17 @@
 # Projektgedächtnis und selbstlernende Skills
 
-**Status · P0 und P1 umgesetzt.** Ab P2 sind APIs, Tabellen und Standardwerte Vorschläge. P0 bis P7 in Reihenfolge bearbeiten. Pro Paket einen eigenen Branch, Worktree und PR gemäß [CONTRIBUTING.md](../CONTRIBUTING.md) anlegen. Erst nach Merge auf dem aktualisierten main fortfahren. Bei Aufteilung gilt der Ablauf für jeden Teil.
+**Status · P0 bis P7 implementiert.** P0 und P1 sind in main. P2 bis P7 wurden zur sequenziellen Prüfung in eigenen Worktrees entwickelt. [Abnahme, Messwerte und Upgrade](PROJECT_RELEASE.md) dokumentieren den getesteten Stand. Die folgenden Abschnitte halten die ursprünglichen Umsetzungsvorgaben fest.
+
+| Phase | PR | Schwerpunkt |
+| --- | --- | --- |
+| P0 | #3 | Referenzdaten |
+| P1 | #4 | Projektregister |
+| P2 | #5 | Kontextauflösung |
+| P3 | #6 | CLI, MCP und Notebook |
+| P4 | #7 | Skill-Versionen |
+| P5 | #8 | Lernverfahren |
+| P6 | #9 | Review, Vault und Datenaustausch |
+| P7 | letzter PR der Reihe | Abnahme und Dokumentation |
 
 ## Ziel und Beispiel
 

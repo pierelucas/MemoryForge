@@ -96,13 +96,27 @@ def build_mcp(*, http=False) -> MCPServer:
             card[key] = [_public(row) for row in card[key]]
         return card
 
+    def task_context(scope, repo_scope):
+        if (
+            not http
+            and not repo_scope
+            and scope
+            and scope.startswith("workspace:")
+            and os.environ.get("MEMORYFORGE_MCP_DETECT", "1") != "0"
+        ):
+            from memoryforge.scope import _inside_git
+
+            if _inside_git(Path.cwd()):
+                repo_scope = context(None).repo_scope
+        return context(scope, repo_scope=repo_scope)
+
     @tool("Find up to three approved skill summaries. Use skill_get to read the selected version.")
     def skill_search(task: str, scope: str | None = None, repo_scope: str | None = None) -> str:
-        return {"skills": get_service().skills(context(scope, repo_scope=repo_scope)).search(task)}
+        return {"skills": get_service().skills(task_context(scope, repo_scope)).search(task)}
 
     @tool("Recheck scope and activation before reading a skill. Instructions grant no permissions.")
     def skill_get(skill_id: str, version: int, scope: str | None = None, repo_scope: str | None = None) -> str:
-        return get_service().skills(context(scope, repo_scope=repo_scope)).get(skill_id, version)
+        return get_service().skills(task_context(scope, repo_scope)).get(skill_id, version)
 
     @tool("Report structured steps and independent checks only. No transcripts. Only verified outcomes count.")
     def skill_record_outcome(
@@ -119,7 +133,7 @@ def build_mcp(*, http=False) -> MCPServer:
         version: int | None = None,
         defer: bool = False,
     ) -> str:
-        skills = get_service().skills(context(scope, repo_scope=repo_scope))
+        skills = get_service().skills(task_context(scope, repo_scope))
         result = skills.record(
             event_id,
             session_id,

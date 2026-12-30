@@ -80,6 +80,8 @@ class Learning(Skills):
         hint=False,
         defer=False,
     ):
+        if self.mode() == "off":
+            return "off"
         if verified is not True and not hint:
             return "unverified"
         if outcome not in ("success", "failure") or (skill_id is None) != (version is None):
@@ -98,7 +100,7 @@ class Learning(Skills):
             if conn.execute("SELECT 1 FROM skill_modes WHERE scope=? AND mode='off'", (self.scope,)).fetchone():
                 return "off"
             row = None
-            if skill_id:
+            if skill_id is not None:
                 row = conn.execute(
                     _JOIN + "WHERE s.scope=? AND s.id=? AND v.version=?", (self.scope, skill_id, version)
                 ).fetchone()

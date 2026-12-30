@@ -5,7 +5,7 @@ MemoryForge ist eine lokale Python-Anwendung. CLI, MCP und Notebook verwenden de
 | Schicht | Einstieg | Verantwortung |
 | --- | --- | --- |
 | CLI | [cli.py](../src/memoryforge/cli.py) | Typer-Kommandos, Start/Stop, Datenverwaltung und Diagnose |
-| MCP | [mcp_server.py](../src/memoryforge/mcp_server.py), [connect.py](../src/memoryforge/connect.py) | Neun Werkzeuge, stdio und Client-Konfiguration. Der Webserver mountet Streamable HTTP unter `/mcp`. |
+| MCP | [mcp_server.py](../src/memoryforge/mcp_server.py), [connect.py](../src/memoryforge/connect.py) | 13 Werkzeuge, stdio und Client-Konfiguration. Der Webserver mountet Streamable HTTP unter `/mcp`. |
 | Notebook | [server.py](../src/memoryforge/server.py), [templates](../src/memoryforge/templates), [static](../src/memoryforge/static) | FastAPI-Routen, Jinja-Formulare, Browser-Schutz und lokale Assets |
 | Fachlogik | [service.py](../src/memoryforge/service.py) | Scopes, Bereinigung, Suche und Ranking, Notizen, Persona, Konsolidierung |
 | Persistenz | [db.py](../src/memoryforge/db.py), [vault.py](../src/memoryforge/vault.py) | SQLite mit FTS und Vektoren, Migrationen und regenerierbare Markdown-Projektion |
@@ -26,11 +26,13 @@ Notebook und HTTP-MCP verwenden standardmäßig Loopback. Die Browser-Schutzlogi
 
 Die Test-Fixtures isolieren Daten- und Konfigurationspfade und verwenden den Hash-Embedder. [Test-Fixtures](../tests/conftest.py) · [Entwicklung](../README.md#development)
 
-## Zielarchitektur für Projekte und Skills
+## Projekte und Skills
 
-Der [Umsetzungsplan](PROJECT_MEMORY_SKILLS.md) erweitert den Stand 0.6.0. Heute liefert `detect_scope()` ohne nutzbares Git-Origin den Wert `global`. Das Projektregister ist als interne Servicefunktion verfügbar. [projects.py](../src/memoryforge/projects.py) verwaltet kanonische Ordner, gemeinsame Git-Verzeichnisse und Repo-Zuordnungen. Eine Vorschau wird innerhalb einer SQLite-Schreibtransaktion erneut geprüft. Nach Restore bleiben lokale Pfade bis zur Bestätigung gesperrt. Die Anbindung an die automatische Kontextwahl und versionierte Skills folgen in späteren Phasen.
+Der [Umsetzungsplan](PROJECT_MEMORY_SKILLS.md) erweitert den Stand 0.6.0. CLI und stdio nutzen den lokalen Resolver in [scope.py](../src/memoryforge/scope.py). HTTP verlangt eine explizite Auswahl. Die frühere Hilfsfunktion `detect_scope()` dient nur der Kompatibilität. [projects.py](../src/memoryforge/projects.py) verwaltet kanonische Ordner, gemeinsame Git-Verzeichnisse und Repo-Zuordnungen. Eine Vorschau wird innerhalb einer SQLite-Schreibtransaktion erneut geprüft. Nach Restore bleiben lokale Pfade bis zur Bestätigung gesperrt. [skills.py](../src/memoryforge/skills.py) verwaltet unveränderliche Fassungen, Freigaben, Herkunft und Belege. [learning.py](../src/memoryforge/learning.py) nimmt strukturierte Resultate entgegen. Ein deduplizierter SQLite-Auftrag reserviert die betreffende Gruppe für 60 Sekunden. Der aufrufende Prozess bearbeitet sie direkt oder über einen späteren begrenzten Lauf. Externe Modellaufrufe laufen außerhalb der Schreibtransaktion. Vor Abschluss werden Reservierung und Revision erneut geprüft.
 
-| Grenze | Geplante Verantwortung |
+Die aktive Version steht in SQLite. Der Vault schreibt `skills/<slug>/SKILL.md` je Scope. Arbeitsbereiche liegen unter `workspace/<uuid>`. Verwaiste verwaltete Anleitungen verschwinden beim nächsten Abgleich. Ein kompletter Vault-Neuaufbau ersetzt das gesamte generierte Verzeichnis. Fremde Dateien gehören außerhalb des Vaults.
+
+| Grenze | Verantwortung |
 | --- | --- |
 | Adapter → Service | Explizites Ziel oder vertrauenswürdiges lokales Arbeitsverzeichnis übergeben. HTTP kennt kein lokales Client-Verzeichnis. |
 | Resolver → Store | Projekt, Repository, Schreibziel und erlaubte Lese-Scopes aus lokalen Zuordnungen ermitteln. Die Entscheidung gilt für genau einen Aufruf. |

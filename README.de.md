@@ -29,7 +29,7 @@ Gespeichert werden kurze Fakten, die nächste Woche noch stimmen sollen: eine Vo
 
 ## Funktionen
 
-- **Ein Gedächtnis für alle Agenten.** MCP über stdio und HTTP mit neun Tools; CLI und Notizbuch nutzen dieselbe Datenbank.
+- **Ein Gedächtnis für alle Agenten.** MCP über stdio und HTTP mit 13 Tools; CLI und Notizbuch nutzen dieselbe Datenbank.
 - **Projekte** verbinden mehrere Repositories und Ordner ohne Git.
 - **Lokale Hybridsuche.** Embeddings (`BAAI/bge-small-en-v1.5` über fastembed, das optionale Extra `embed`) plus SQLite-FTS5. Schwache Treffer, die nur der Vektorindex findet, fallen weg: Eine fremde Anfrage liefert nichts statt alles.
 - **Sitzungskarte.** `memory_brief` liefert Persona, Anweisungen, angeheftete und neue Fakten als einen Block, den der Agent zuerst liest.
@@ -152,17 +152,45 @@ Exclude secrets, raw transcripts, and transient task state. Edit through MemoryF
 
 | Tool | Zweck |
 |---|---|
+| `context_resolve` | Schreibziel und lesbare Scopes |
+| `skill_search` | bis zu drei aktive Anleitungen finden |
+| `skill_get` | geprüfte Version abrufen |
+| `skill_record_outcome` | strukturiertes Ergebnis melden |
 | `memory_brief` | Sitzungsstart: zuerst `card` lesen. Persona, Anweisungen, feste Fakten, neue Notizen |
 | `memory_persona_set` | `identity` oder `soul` für einen Scope setzen. Leerer Text löscht |
 | `memory_search` | Bedeutung plus Volltext |
 | `memory_add` | dauerhaften Fakt speichern |
 | `memory_note` | Tagesnotiz speichern; Träumen kann sie später befördern |
-| `memory_update` | Text einer Zeile ersetzen oder sie verschieben |
+| `memory_update` | Text im ursprünglichen Bereich ersetzen |
 | `memory_list` | aktive Zeilen |
 | `memory_pin` | anheften oder lösen |
 | `memory_forget` | eine Zeile ausblenden |
 
 Ein Client, der keinen Prozess starten kann, nutzt HTTP unter `http://127.0.0.1:4737/mcp` (`memoryforge connect http`), nach `memoryforge serve --detach`.
+
+## Skills lernen und prüfen
+
+Ein Skill ist eine versionierte Anleitung. MemoryForge führt ihre Schritte nie aus. Der Host muss strukturierte Ergebnisse melden. Setze `verified=true` nur nach unabhängiger Prüfung. Der Dienst vertraut diesem Feld und kann die externe Aufgabe nicht selbst verifizieren. Sende keine Rohprotokolle, Zugangsdaten oder Gespräche.
+
+Wähle zuerst ein Repository oder einen registrierten Ordner. Ein lokales Repo ohne Origin benötigt `project bind-repo`. Bestätige einen geänderten Origin erneut. Mit `project unbind <Repo-Scope-oder-Ordner>` trennst du die Zuordnung ohne Datenverlust. Umbenennen und Archivieren erfolgen per Projekt-ID. Lokale Pfade verwaltet die CLI. HTTP-Clients senden nur Scopes. Übergib bei Repo-Arbeit neben einem gemeinsamen Memory-Ziel auch `repo_scope`. Versionsfeedback gehört in den ursprünglichen Scope. Fehlt der Kontext, ist eine Auswahl nötig. Ältere Clients mit globalem Fallback müssen `scope="global"` bewusst setzen.
+
+Probiere im gewünschten Checkout einen eigenen Vorschlag aus und prüfe ihn im Notebook unter **Skills** oder über die CLI.
+
+```bash
+memoryforge skill suggest bericht --step "Summen lesen" --check "Mit Quelle vergleichen"
+memoryforge skill review
+memoryforge skill show bericht 1
+# Die beiden Zahlen durch die angezeigte Version und Revision ersetzen.
+memoryforge skill approve bericht 1 1 --reason "Mit Quelle geprüft"
+memoryforge skill export > anleitungen.json
+memoryforge skill import anleitungen.json --scope "workspace:$id"
+```
+
+- `review` ist voreingestellt. Zwei bestätigte Erfolge aus verschiedenen Sitzungen innerhalb von 30 Tagen erzeugen einen Entwurf. Zwei aufeinanderfolgende bestätigte Fehler in unterschiedlichen Sitzungen sperren die Version. Ein menschlicher Vorschlag kann sofort einen Entwurf erzeugen.
+- `skill mode off` stoppt die Erfassung im gewählten Bereich. `skill mode auto` aktiviert nur eine exakt passende, eingebaute Leseanleitung für einen neuen Skill. Der Katalog enthält zunächst `review-status`. Freitext und generierte Inhalte benötigen eine Prüfung.
+- `skill reject`, `disable` und `rollback` erwarten wie die Freigabe Slug, Version, Revision und Grund. Ein Rollback wird zum neuen Entwurf. `skill forget-event EVENT_ID` entfernt einen Beleg und sperrt abhängige aktive Anleitungen.
+- Geeignete Aufträge laufen normalerweise beim Eingang der Rückmeldung. Für zurückgestellte Arbeit dient `skill learn`. Nutze `--use-model` nur, wenn der konfigurierte Anbieter die bereinigte Anleitung erhalten darf. Fehler lassen den Auftrag offen. Bei mehreren passenden Skills hilft `skill assign TASK SLUG`.
+- Skill-JSON enthält aktive Anleitungen. Der Import erstellt Entwürfe. ZIP enthält auch ohne API-Schlüssel Versionen, lokale Pfade und Belege. Bestätige nach Restore lokale Zuordnungen und starte je gewünschtem Scope `skill learn --resume`. Beim Löschen eines Scopes entfällt auch die Skill-Historie. Das Löschen eines Projekts trennt verbundene Repositories und erhält deren Inhalte.
 
 ## Notizbuch
 
@@ -202,8 +230,8 @@ echo "ein Fakt" | memoryforge add -
 memoryforge note "Heute den Port geprüft."      # Tagesnotiz, kein Modellaufruf
 memoryforge search "package manager" [--scope global]
 memoryforge list [--scope global]
-memoryforge pin <id> [--off]
-memoryforge forget <id>
+memoryforge pin <id> [--off] [--scope global]
+memoryforge forget <id> [--scope global]
 memoryforge persona set soul "Präzise. Kein Füllstoff." --scope global
 
 memoryforge dream [--scope global]    # braucht das Modell

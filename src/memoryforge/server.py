@@ -294,7 +294,7 @@ def create_app() -> FastAPI:
                 scope=active or None,
                 limit=40,
                 include_global=include_global,
-                record=True,
+                record=bool(active),
             )
             if tier:
                 rows = [row for row in rows if (row.get("tier") or "durable") == tier]
@@ -384,7 +384,7 @@ def create_app() -> FastAPI:
             raise HTTPException(status_code=404)
         target = scope_custom.strip() or memory_scope
         try:
-            if scope and normalize_scope(scope) != current["scope"]:
+            if service.context(scope).write_scope != current["scope"]:
                 raise HTTPException(status_code=409)
             row = service.update(memory_id, text, scope=target or None, move=True)
         except KeyError:
@@ -419,11 +419,13 @@ def create_app() -> FastAPI:
         )
 
     @app.post("/memories/{memory_id}/forget")
-    def forget_memory(memory_id: str):
+    def forget_memory(memory_id: str, scope: str = Form(...)):
         service = get_service()
         row = service.store.get(memory_id)
         if row is None or row["forgotten"]:
             raise HTTPException(status_code=404)
+        if service.context(scope).write_scope != row["scope"]:
+            raise HTTPException(status_code=409)
         service.forget(memory_id, scope=row["scope"])
         return _redirect(_home(row["scope"], translate(load_config().ui.lang, "flash.forgotten")))
 
@@ -491,39 +493,57 @@ def create_app() -> FastAPI:
         return _redirect(_home("global", translate(lang, "flash.scope_reset", count=count)))
 
     @app.post("/memories/{memory_id}/pin")
-    def pin_memory(memory_id: str, scope: str = Form("")):
+    def pin_memory(memory_id: str, scope: str = Form(...)):
         row = get_service().store.get(memory_id)
         if row is None:
             raise HTTPException(status_code=404)
-        get_service().pin(memory_id, not row["pinned"], scope=scope or row["scope"])
+        if get_service().context(scope).write_scope != row["scope"]:
+            raise HTTPException(status_code=409)
+        get_service().pin(memory_id, not row["pinned"], scope=row["scope"])
         return _redirect(_home(scope or row["scope"]))
 
-    @app.get("/skills",response_class=HTMLResponse)
-    def skill_page(request:Request, scope:str="", slug:str="",version:int=0):
+    @app.get("/skills", response_class=HTMLResponse)
+    def skill_page(request: Request, scope: str = "", slug: str = "", version: int = 0):
         skills = get_service().skills(scope) if scope else None
         try:
-            detail = skills.show(slug,version) if skills and slug else None
+            detail = skills.show(slug, version) if skills and slug else None
         except KeyError as exc:
             raise HTTPException(status_code=404) from exc
-        return templates.TemplateResponse(request,"skills.html",_page(request,active=scope,
-            section="skills",versions=skills.versions() if skills else [],detail=detail,
-            mode=skills.mode() if skills else None))
+        return templates.TemplateResponse(
+            request,
+            "skills.html",
+            _page(
+                request,
+                active=scope,
+                section="skills",
+                versions=skills.versions() if skills else [],
+                detail=detail,
+                mode=skills.mode() if skills else None,
+            ),
+        )
 
     @app.post("/skills/decision")
-    def skill_decision(scope:str=Form(...),slug:str=Form(...),version:int=Form(...),
-                       revision:int=Form(...),action:str=Form(...),reason:str=Form(...)):
+    def skill_decision(
+        scope: str = Form(...),
+        slug: str = Form(...),
+        version: int = Form(...),
+        revision: int = Form(...),
+        action: str = Form(...),
+        reason: str = Form(...),
+    ):
         try:
-            get_service().skills(scope).decide(slug,version,revision,action,reason=reason)
-        except (ValueError,KeyError):
-            return HTMLResponse(translate(load_config().ui.lang,"skill.conflict"),status_code=409)
-        return _redirect("/skills?scope="+quote(scope))
+            get_service().skills(scope).decide(slug, version, revision, action, reason=reason)
+        except (ValueError, KeyError):
+            message = translate(load_config().ui.lang, "skill.conflict")
+            return HTMLResponse(f'<p role="alert" autofocus tabindex="-1">{message}</p>', status_code=409)
+        return _redirect("/skills?scope=" + quote(scope))
 
     @app.post("/skills/mode")
-    def skill_mode(scope:str=Form(...),mode:str=Form(...)):
-        if mode not in ("review","auto","off"):
+    def skill_mode(scope: str = Form(...), mode: str = Form(...)):
+        if mode not in ("review", "auto", "off"):
             raise HTTPException(status_code=422)
         get_service().skills(scope).mode(mode)
-        return _redirect("/skills?scope="+quote(scope))
+        return _redirect("/skills?scope=" + quote(scope))
 
     @app.get("/persona", response_class=HTMLResponse)
     def persona_page(request: Request, scope: str = "", msg: str = "", err: str = "", sig: str = ""):
@@ -533,7 +553,7 @@ def create_app() -> FastAPI:
         service = get_service()
         active = normalize_scope(scope) or "global"
         view = service.persona_view(active)
-        own = view["global"] if active == "global" else (view["project"] or {"identity": "", "soul": ""})
+        own = service.store.personas_in([active])[active]
         card = service.brief(active).get("card") or ""
         return templates.TemplateResponse(
             request,
@@ -553,7 +573,7 @@ def create_app() -> FastAPI:
 
     @app.post("/persona")
     def save_persona(
-        scope: str = Form("global"),
+        scope: str = Form(...),
         name: str = Form(""),
         vibe: str = Form(""),
         emoji: str = Form(""),
@@ -828,7 +848,7 @@ def _view(row: dict, lang: str) -> dict:
 
 
 def _error(lang: str, exc: Exception) -> str:
-    key = getattr(exc, "key", "")
+    key = getattr(exc, "key", "") or getattr(exc, "code", "")
     if key:
         return translate(lang, key, **getattr(exc, "params", {}))
     return str(exc)

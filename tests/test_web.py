@@ -23,6 +23,7 @@ def test_pages_roundtrip():
         assert home.status_code == 200
         assert "MemoryForge" in home.text
         assert "New memory" in home.text
+        assert 'class="composer"' not in home.text
         assert 'action="/backup"' not in home.text
 
         created = client.post("/memories", data={"text": "Die UI läuft lokal.", "scope": "global"}, follow_redirects=False)
