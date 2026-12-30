@@ -113,3 +113,20 @@ def test_unknown_id():
     service = MemoryService(load_config())
     with pytest.raises(KeyError):
         service.forget("missing")
+
+
+@pytest.mark.parametrize("value", [None, "", "*", " ALL ", "all"])
+def test_empty_scope_aliases(value):
+    assert normalize_scope(value) == ""
+
+
+@pytest.mark.parametrize("origin", [None, "git@github.com:acme/api.git", "https://github.com/acme/api.git"])
+def test_legacy_git_detection(scope_tree, origin):
+    from memoryforge.scope import detect_scope
+
+    repo, linked, docs, git = scope_tree
+    if origin:
+        git("remote", "add", "origin", origin)
+    expected = "project:github.com/acme/api" if origin else "global"
+    assert detect_scope(repo) == detect_scope(linked) == expected
+    assert detect_scope(docs) == "global"

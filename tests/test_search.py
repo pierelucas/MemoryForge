@@ -67,3 +67,16 @@ def test_unknown_embedding_model_has_no_cutoff():
     assert embedder.min_similarity == 0.0
     assert embedder.similarity_window == 0.0
     assert FastEmbedder("BAAI/bge-small-en-v1.5").min_similarity == 0.6
+
+
+def test_legacy_empty_scope_reads_all_but_writes_global():
+    service = _service({})
+    api = "project:github.com/acme/api"
+    web = "project:github.com/acme/web"
+    service.add("Api currency", scope=api)
+    service.add("Web currency", scope=web)
+    assert service.add("Default currency", scope="*")["memories"][0]["scope"] == "global"
+    for query in ("", "currency"):
+        assert {r["scope"] for r in service.search(query, scope="all")} == {api, web, "global"}
+        assert {r["scope"] for r in service.search(query, scope=api)} == {api, "global"}
+        assert {r["scope"] for r in service.search(query, scope=api, include_global=False)} == {api}

@@ -44,3 +44,17 @@ def test_mcp_http_does_not_redirect(monkeypatch):
         )
     assert response.status_code != 307
     assert response.status_code < 500
+
+
+def test_legacy_mcp_detection_switch(scope_tree, monkeypatch):
+    from memoryforge.mcp_server import _scope_or_detect
+
+    _, linked, _, git = scope_tree
+    git("remote", "add", "origin", "git@github.com:acme/api.git")
+    monkeypatch.chdir(linked)
+    monkeypatch.setenv("MEMORYFORGE_MCP_DETECT", "1")
+    assert _scope_or_detect(None) == "project:github.com/acme/api"
+    monkeypatch.setenv("MEMORYFORGE_MCP_DETECT", "0")
+    assert _scope_or_detect(None) == "global"
+    assert _scope_or_detect("*") == ""
+    assert _scope_or_detect("git@github.com:acme/web.git") == "project:github.com/acme/web"

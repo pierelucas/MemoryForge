@@ -71,3 +71,53 @@ def test_no_credentials_remain_in_any_scope_column():
     for table in ("memories", "dreams", "personas"):
         for row in store.conn.execute(f"SELECT scope FROM {table}"):
             assert "secret" not in row["scope"]
+
+
+def test_060_database_and_backup_preserve_scope_history(tmp_path):
+    import json
+    import sqlite3
+    import zipfile
+    from contextlib import closing
+    from pathlib import Path
+
+    from memoryforge.backup import create_backup
+    from memoryforge.paths import db_path
+    from memoryforge.service import reset
+
+    def snapshot(conn):
+        return [
+            [tuple(row) for row in conn.execute(sql)]
+            for sql in (
+                "SELECT * FROM memories ORDER BY id",
+                "SELECT * FROM personas ORDER BY id",
+                "SELECT * FROM dreams ORDER BY id",
+                "SELECT rowid FROM memories_fts WHERE memories_fts MATCH 'currency' ORDER BY rowid",
+            )
+        ]
+
+    db_path().parent.mkdir(parents=True, exist_ok=True)
+    with closing(sqlite3.connect(db_path())) as conn:
+        conn.executescript((Path(__file__).parent / "fixtures/schema_060.sql").read_text())
+        conn.executemany(
+            """INSERT INTO memories(uuid, scope, text, kind, pinned, forgotten, superseded_by, created_at, updated_at)
+               VALUES (?, ?, ?, 'fact', ?, ?, ?, '2026-01-01', '2026-01-01')""",
+            [("a", NEW, "Currency USD", 0, 0, "b"), ("b", NEW, "Currency EUR", 1, 0, None),
+             ("c", "global", "Currency GBP", 0, 1, None)],
+        )
+        conn.execute("INSERT INTO personas VALUES (1,'p',?,'soul','Brief','2026-01-01')", (NEW,))
+        conn.execute("INSERT INTO dreams VALUES (1,'d',?,'rem','Review','2026-01-01')", (NEW,))
+        conn.commit()
+        baseline = snapshot(conn)
+        assert baseline[-1] == [(1,), (2,), (3,)]
+
+    for _ in range(2):
+        reset()
+        service = get_service()
+        assert snapshot(service.store.conn) == baseline
+        assert json.loads(json.dumps(service.export_rows())) == [
+            {"text": "Currency EUR", "scope": NEW, "kind": "fact", "pinned": True, "tier": "durable"}
+        ]
+    with zipfile.ZipFile(create_backup(tmp_path / "fixture.zip", include_secrets=False)) as archive:
+        database = archive.extract("memory.db", tmp_path / "isolated")
+    with closing(sqlite3.connect(database)) as conn:
+        assert snapshot(conn) == baseline
