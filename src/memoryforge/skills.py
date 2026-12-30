@@ -41,6 +41,9 @@ def validate(data):
         if not isinstance(values, list) or len(values) > 20 or (not values and key in ("triggers", "steps", "checks")):
             raise ValueError("Invalid skill list")
         result[key] = [clean(item) for item in values]
+        if key == "triggers":
+            for trigger in result[key]:
+                slugify(trigger)
     return result
 
 

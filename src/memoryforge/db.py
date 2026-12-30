@@ -213,6 +213,12 @@ class Store:
                     for statement in _SKILL_DDL:
                         conn.execute(statement)
                     conn.execute("INSERT INTO schema_migrations VALUES('skills_v1')")
+                conn.execute("""CREATE TABLE IF NOT EXISTS skill_modes(
+                    scope TEXT PRIMARY KEY, mode TEXT NOT NULL CHECK(mode IN ('off','review','auto')))""")
+                conn.execute("""CREATE TABLE IF NOT EXISTS skill_jobs(
+                    scope TEXT NOT NULL, task_key TEXT NOT NULL, token TEXT, lease_until TEXT,
+                    paused INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(scope,task_key))""")
+                conn.execute("CREATE INDEX IF NOT EXISTS feedback ON skill_events(skill_id,version)")
             self._migrate_scopes()
         except Exception:
             self.conn.close()

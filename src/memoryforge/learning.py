@@ -1,0 +1,272 @@
+"""Bounded learning from structured, verified outcomes. No instruction execution."""
+
+from __future__ import annotations
+
+import json
+import uuid
+from datetime import datetime, timedelta, timezone
+
+from memoryforge.db import utc_now
+from memoryforge.llm import LLMError
+from memoryforge.skills import _JOIN, Skills, clean, content, slugify, validate
+
+# Auto activation requires an exact match to a local, immutable read-only recipe.
+CATALOG = {
+    "review-status": {
+        "title": "Review status",
+        "description": "Inspect repository status",
+        "triggers": ["review-status"],
+        "prerequisites": ["An open repository"],
+        "steps": ["Read the repository status"],
+        "checks": ["Identify changed files"],
+        "pitfalls": ["Do not modify files"],
+    }
+}
+
+
+def _offset(**kwargs):
+    return (datetime.now(timezone.utc) + timedelta(**kwargs)).replace(microsecond=0).isoformat()
+
+
+class Learning(Skills):
+    def search(self, task):
+        query = clean(task).casefold()
+        scopes = [key for key in self.ctx.read_scopes if key != "global"]
+        marks = ",".join("?" for _ in scopes)
+        with self.transaction() as conn:
+            rows = conn.execute(
+                f"""SELECT s.id,s.scope,s.slug,v.version,v.title,v.description,v.triggers
+                FROM skills s JOIN skill_versions v ON v.skill_id=s.id AND v.version=s.active_version
+                WHERE s.scope IN ({marks}) AND s.disabled_at IS NULL AND v.status='active'""",
+                scopes,
+            ).fetchall()
+        nearest = {}
+        for row in rows:
+            distance = scopes.index(row["scope"])
+            if row["slug"] not in nearest or distance < nearest[row["slug"]][0]:
+                nearest[row["slug"]] = (distance, row)
+        hits = []
+        for distance, row in nearest.values():
+            triggers = [t.casefold() for t in json.loads(row["triggers"])]
+            exact = query in triggers
+            text = " ".join([row["slug"], row["title"], row["description"], *triggers]).casefold()
+            if exact or query in text or any(t in query for t in triggers):
+                hits.append((not exact, distance, row["id"], dict(row)))
+        return [hit[-1] for hit in sorted(hits)[:3]]
+
+    def mode(self, value=None):
+        with self.transaction(write=value is not None) as conn:
+            if value is not None:
+                if value not in ("off", "review", "auto"):
+                    raise ValueError("Invalid mode")
+                conn.execute("INSERT OR REPLACE INTO skill_modes VALUES (?,?)", (self.scope, value))
+                if value == "off":
+                    conn.execute("DELETE FROM skill_jobs WHERE scope=?", (self.scope,))
+            row = conn.execute("SELECT mode FROM skill_modes WHERE scope=?", (self.scope,)).fetchone()
+            return row[0] if row else "review"
+
+    def record(
+        self,
+        event_id,
+        session_id,
+        task_key,
+        outcome,
+        steps,
+        checks,
+        *,
+        verified=False,
+        skill_id=None,
+        version=None,
+        hint=False,
+        defer=False,
+    ):
+        if verified is not True and not hint:
+            return "unverified"
+        if outcome not in ("success", "failure") or (skill_id is None) != (version is None):
+            raise ValueError("Invalid feedback")
+        event_id, session_id = clean(event_id, 128), clean(session_id, 128)
+        key = slugify(task_key)
+        if hint:
+            outcome = "hint"
+        body = validate(
+            dict(title=key, description=key, triggers=[key], prerequisites=[], steps=steps, checks=checks, pitfalls=[])
+        )
+        summary = json.dumps({"steps": body["steps"], "checks": body["checks"]}, ensure_ascii=False)
+        disabled = False
+        with self.transaction(write=True) as conn:
+            if conn.execute("SELECT 1 FROM skill_modes WHERE scope=? AND mode='off'", (self.scope,)).fetchone():
+                return "off"
+            row = None
+            if skill_id:
+                row = conn.execute(
+                    _JOIN + "WHERE s.scope=? AND s.id=? AND v.version=?", (self.scope, skill_id, version)
+                ).fetchone()
+                if not row:
+                    raise ValueError("Unknown version")
+                key = row["slug"]
+            inserted = conn.execute(
+                """INSERT INTO skill_events VALUES(?,?,?,?,?,?,?,?,?)
+                ON CONFLICT(scope,event_id) DO NOTHING""",
+                (self.scope, event_id, session_id, key, outcome, summary, skill_id, version, utc_now()),
+            )
+            if not inserted.rowcount:
+                return "duplicate"
+            if row and row["active_version"] != version:
+                return "historical"
+            if outcome == "failure":
+                if row and not row["disabled_at"]:
+                    last = conn.execute(
+                        """SELECT session_id,outcome FROM skill_events
+                        WHERE skill_id=? AND version=? AND outcome!='hint' ORDER BY rowid DESC LIMIT 2""",
+                        (skill_id, version),
+                    ).fetchall()
+                    if len({r[0] for r in last if r[1] == "failure"}) == 2:
+                        self._transition(
+                            conn, row, "disable", "feedback", "Review required after two verified failures"
+                        )
+                        disabled = True
+            elif hint or self._samples(conn, key):
+                conn.execute(
+                    """INSERT INTO skill_jobs(scope,task_key) VALUES (?,?)
+                    ON CONFLICT(scope,task_key) DO UPDATE SET token=NULL,lease_until=NULL""",
+                    (self.scope, key),
+                )
+            else:
+                return "recorded"
+        if disabled:
+            self.service._sync(self.scope)
+            return "review_required"
+        if outcome == "failure" or defer:
+            return "recorded"
+        return self._run(key)
+
+    def _samples(self, conn, key):
+        rows = conn.execute(
+            """SELECT event_id,session_id,outcome,sanitized_summary FROM skill_events
+             WHERE scope=? AND task_key=? AND outcome IN ('success','hint') AND created_at>=?
+             AND sanitized_summary!='' ORDER BY rowid DESC""",
+            (self.scope, key, _offset(days=-30)),
+        )
+        distinct = {}
+        for row in rows:
+            if row["outcome"] == "hint":
+                if not distinct:
+                    return [row]
+                break
+            distinct.setdefault(row["session_id"], row)
+            if len(distinct) == 2:
+                return list(distinct.values())
+        return []
+
+    def assign(self, task_key, slug):
+        key = slugify(task_key)
+        with self.transaction(write=True) as conn:
+            conn.execute(
+                "UPDATE skill_jobs SET paused=0,token=NULL,lease_until=NULL WHERE scope=? AND task_key=? AND paused=1",
+                (self.scope, key),
+            )
+        return self._run(key, selected=slug)
+
+    def learn(self, *, use_model=False, resume=False, limit=8):
+        with self.transaction(write=resume) as conn:
+            if resume:
+                conn.execute("UPDATE skill_jobs SET paused=0 WHERE scope=?", (self.scope,))
+            keys = conn.execute(
+                """SELECT task_key FROM skill_jobs WHERE scope=? AND paused=0
+                AND (lease_until IS NULL OR lease_until<=?) ORDER BY rowid LIMIT ?""",
+                (self.scope, utc_now(), max(1, min(32, limit))),
+            ).fetchall()
+        return {r[0]: self._run(r[0], use_model) for r in keys}
+
+    def _run(self, key, use_model=False, *, selected=None):
+        token = uuid.uuid4().hex
+        args = (self.scope, key)
+        with self.transaction(write=True) as conn:
+            if not conn.execute(
+                """UPDATE skill_jobs SET token=?,lease_until=? WHERE scope=? AND task_key=?
+                AND paused=0 AND (lease_until IS NULL OR lease_until<=?)""",
+                (token, _offset(seconds=60), *args, utc_now()),
+            ).rowcount:
+                return "pending"
+            samples = self._samples(conn, key)
+            if not samples:
+                conn.execute("DELETE FROM skill_jobs WHERE scope=? AND task_key=?", args)
+                return "expired"
+            matches = [
+                r
+                for r in conn.execute(_JOIN + "WHERE s.scope=? AND v.status='active'", (self.scope,))
+                if r["slug"] == key or key in [slugify(t) for t in json.loads(r["triggers"])]
+            ]
+            if selected:
+                matches = [r for r in matches if r["slug"] == selected]
+                if not matches:
+                    raise ValueError("Invalid manual assignment")
+            if len(matches) > 1:
+                conn.execute("UPDATE skill_jobs SET paused=1 WHERE scope=? AND task_key=?", args)
+                return "ambiguous"
+            slug = matches[0]["slug"] if matches else key
+            before = conn.execute("SELECT revision FROM skills WHERE scope=? AND slug=?", (self.scope, slug)).fetchone()
+
+        example = json.loads(samples[0]["sanitized_summary"])
+        conflict = len({r["sanitized_summary"] for r in samples}) > 1
+        recipe = CATALOG.get(key)
+        auto = (
+            not conflict
+            and not use_model
+            and recipe
+            and not matches
+            and not before
+            and len(samples) == 2
+            and all(recipe[k] == v for k, v in example.items())
+        )
+        data = (
+            recipe
+            if auto
+            else dict(
+                title=key.replace("-", " ").title(),
+                description="Procedure for " + key,
+                triggers=[key],
+                prerequisites=["Verify the task context"],
+                **example,
+                pitfalls=["Resolve conflicting evidence before use" if conflict else "Stop if a check fails"],
+            )
+        )
+        if matches:
+            data = {**content(matches[0]), **example}
+            if conflict:
+                data["pitfalls"] = ["Resolve conflicting evidence before use", *data["pitfalls"][:19]]
+        if use_model:
+            try:
+                data = validate(self.service.llm.skill(data))
+            except (TimeoutError, LLMError, ValueError):
+                with self.transaction(write=True) as conn:
+                    conn.execute("UPDATE skill_jobs SET token=NULL,lease_until=NULL WHERE token=?", (token,))
+                return "retry"
+        with self.transaction(write=True) as conn:
+            if not conn.execute("SELECT 1 FROM skill_jobs WHERE token=? AND paused=0", (token,)).fetchone():
+                return "superseded"
+            current = conn.execute(
+                "SELECT revision FROM skills WHERE scope=? AND slug=?", (self.scope, slug)
+            ).fetchone()
+            if before != current:
+                conn.execute("UPDATE skill_jobs SET token=NULL,lease_until=NULL WHERE token=?", (token,))
+                return "conflict"
+            result = self._draft(
+                conn,
+                slug,
+                data,
+                evidence=[r["event_id"] for r in samples],
+                actor="learning",
+                reason="conflicting evidence" if conflict else "verified feedback",
+            )
+            status = result["status"]
+            if (
+                auto
+                and conn.execute("SELECT 1 FROM skill_modes WHERE scope=? AND mode='auto'", (self.scope,)).fetchone()
+            ):
+                self._transition(conn, result, "approve", "catalog", "Exact read-only recipe")
+                status = "active"
+            conn.execute("DELETE FROM skill_jobs WHERE token=?", (token,))
+        if status == "active":
+            self.service._sync(self.scope)
+        return status
