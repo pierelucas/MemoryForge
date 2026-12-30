@@ -44,3 +44,11 @@ Ziel ist WCAG 2.2 AA. Für normalen Text gelten mindestens 4,5:1 Kontrast, für 
 ## Datenauswirkungen im UI
 
 Einzelnes Vergessen blendet einen Eintrag aus. Projekt entfernen und Global zurücksetzen betreffen jeweils den ausdrücklich benannten Scope und seine Daten. JSON-Export und vollständiges ZIP erhalten getrennte Beschreibungen. Ein ZIP ohne Konfigurationsschlüssel enthält weiterhin die Datenbank. Die Oberfläche stellt den Download mit API-Schlüssel als bewusste Auswahl dar.
+
+## Geplant · Projektkontext und Skills
+
+- Zeige über Suche und Schreibformular den wirksamen Kontext als Text, etwa „Shop → api“ oder „Shop · ohne Git“. Bei Namensgleichheit ergänze Host und Besitzer oder eine kurze Projekt-ID. „Global“ bleibt eine eigene, bewusst wählbare Option.
+- Zeige beim Wechsel die eingeschlossenen Quellen an. Markiere jeden Treffer mit seinem Ursprung. Verwirf bei einem Wechsel keine Entwürfe. Binde den Entwurf an das ursprüngliche Ziel und lasse eine Übertragung ausdrücklich bestätigen.
+- Bei unklarem Ziel bleibt Speichern gesperrt. Biete „Projekt auswählen“ und „Ordner zuordnen“ an. Ein leeres Projekt zeigt den nächsten möglichen Schritt. Ein Ladefehler erhält eine eigene Meldung.
+- Die Skill-Liste zeigt Auslöser, Status und Version. Die Detailseite zeigt bereinigte Belege, Schritte, Prüfkriterien und Änderungen zur aktiven Version. Freigeben, Ablehnen, Deaktivieren und Wiederherstellen sind getrennte Formularaktionen. Eine veraltete Version verlangt erneutes Prüfen.
+- Prüfe den Ablauf ohne JavaScript in beiden Sprachen mit Tastatur und schmalem Viewport. Nach Ablehnung bleibt der Fokus in der Liste, nach Konflikten am Fehlerhinweis. Status ist auch ohne Farbe eindeutig.

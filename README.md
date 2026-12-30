@@ -314,6 +314,8 @@ The script leaves `uv` and your agent configs untouched; remove the `memoryforge
 
 ## Development
 
+See [Contributing](CONTRIBUTING.md) for the mandatory branch, worktree and pull request workflow. The [project memory and skills plan](docs/PROJECT_MEMORY_SKILLS.md) describes proposed features.
+
 ```bash
 uv venv
 uv pip install -e ".[dev]"    # add ,embed for local semantic search

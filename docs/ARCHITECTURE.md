@@ -25,3 +25,17 @@ MemoryForge ist eine lokale Python-Anwendung. CLI, MCP und Notebook verwenden de
 Notebook und HTTP-MCP verwenden standardmäßig Loopback. Die Browser-Schutzlogik und der MCP-Transportschutz haben getrennte Zuständigkeiten. Projekt- und Globalkontext strukturieren lokale Daten. Beim Aktivieren eines externen LLM-Providers können ausgewählte Inhalte den Rechner verlassen. Lokal gespeicherte Erinnerungen und ZIPs können sensible Inhalte enthalten. Konfigurationsschlüssel können auf Wunsch ins ZIP übernommen werden.
 
 Die Test-Fixtures isolieren Daten- und Konfigurationspfade und verwenden den Hash-Embedder. [Test-Fixtures](../tests/conftest.py) · [Entwicklung](../README.md#development)
+
+## Zielarchitektur für Projekte und Skills
+
+Der [Umsetzungsplan](PROJECT_MEMORY_SKILLS.md) erweitert den Stand 0.6.0. Heute liefert `detect_scope()` ohne nutzbares Git-Origin den Wert `global`. Ein unabhängiges Projektregister und versionierte Skills sind geplant.
+
+| Grenze | Geplante Verantwortung |
+| --- | --- |
+| Adapter → Service | Explizites Ziel oder vertrauenswürdiges lokales Arbeitsverzeichnis übergeben. HTTP kennt kein lokales Client-Verzeichnis. |
+| Resolver → Store | Projekt, Repository, Schreibziel und erlaubte Lese-Scopes aus lokalen Zuordnungen ermitteln. Die Entscheidung gilt für genau einen Aufruf. |
+| Store → Suche | Vor Ranking und Limit nach Scope filtern. Änderungen an Belegen, Versionen und Aktivstatus atomar speichern. |
+| Agent → Lernservice | Bereinigte Ergebnisse melden. Der Agent führt Arbeit aus, MemoryForge verwaltet Anleitungen und Rückmeldungen. |
+| Store → Vault | Markdown nach Commit erneuern. Projektionen bleiben rekonstruierbar und werden nie automatisch als Anweisungen importiert. |
+
+Ein Projekt kann mehrere Repositories verbinden. Eine Repository-Erinnerung bleibt an ihren ursprünglichen Scope gebunden. Die Zuordnung steuert die Sichtbarkeit gemeinsamer Projektinhalte. Sie ersetzt keine Benutzerautorisierung.
