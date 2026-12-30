@@ -99,9 +99,9 @@
 </nav>
 
 {% if sources %}<p class="hint">{{ t('index.sources') }} {{ sources | join(' · ') }}</p>{% endif %}
-<form class="search" method="get" action="/">
+{% if active and active != 'global' %}<label class="hint"><input form="memory-search" type="checkbox" name="include_global" value="1" {% if include_global %}checked{% endif %}>{{ t('index.include_global') }}</label>{% endif %}
+<form id="memory-search" class="search" method="get" action="/">
   {% if active %}<input type="hidden" name="scope" value="{{ active }}">{% endif %}
-  {% if active and active != 'global' %}<label><input type="checkbox" name="include_global" value="1" {% if include_global %}checked{% endif %}>{{ t('index.include_global') }}</label>{% endif %}
   <label class="sr" for="q">{{ t('index.search') }}</label>
   <div class="search-field">
     <input id="q" type="search" name="q" value="{{ q }}" placeholder="{{ t('index.search') }}" autocomplete="off">
