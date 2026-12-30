@@ -12,6 +12,7 @@ from memoryforge.db import Store, clamp_limit, cosine, fts_query
 from memoryforge.embed import Embedder, get_embedder
 from memoryforge.llm import ChatLLM, LLMError
 from memoryforge.paths import db_path
+from memoryforge.projects import ProjectBindings
 from memoryforge.safety import contains_secret, redact
 from memoryforge.scope import detect_scope, normalize_scope
 
@@ -34,6 +35,7 @@ class MemoryService:
     def __init__(self, cfg: Config, store: Store | None = None, embedder: Embedder | None = None, llm=None) -> None:
         self.cfg = cfg
         self.store = store or Store(db_path())
+        self.bindings = ProjectBindings(self.store)
         self.embedder = embedder or get_embedder(cfg.embed.model)
         self.llm = llm if llm is not None else ChatLLM(cfg)
 

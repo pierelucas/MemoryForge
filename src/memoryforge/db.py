@@ -7,6 +7,7 @@ import sqlite3
 import struct
 import threading
 import uuid
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -368,23 +369,21 @@ class Store:
     def scope_counts(self, scope: str) -> dict[str, int]:
         """Every stored row for a scope, including forgotten and replaced memories."""
         with self._lock:
-            memories = self.conn.execute(
-                "SELECT COUNT(*) AS n FROM memories WHERE scope = ?",
-                (scope,),
-            ).fetchone()
-            dreams = self.conn.execute(
-                "SELECT COUNT(*) AS n FROM dreams WHERE scope = ?",
-                (scope,),
-            ).fetchone()
-            personas = self.conn.execute(
-                "SELECT COUNT(*) AS n FROM personas WHERE scope = ?",
-                (scope,),
-            ).fetchone()
+            return self.count_rows(self.conn, scope)
+
+    @staticmethod
+    def count_rows(conn: sqlite3.Connection, scope: str) -> dict[str, int]:
         return {
-            "memories": int(memories["n"]) if memories else 0,
-            "dreams": int(dreams["n"]) if dreams else 0,
-            "personas": int(personas["n"]) if personas else 0,
+            table: conn.execute(f"SELECT COUNT(*) FROM {table} WHERE scope = ?", (scope,)).fetchone()[0]
+            for table in ("memories", "dreams", "personas")
         }
+
+    @contextmanager
+    def registry_transaction(self, *, write: bool = False):
+        """Read a consistent binding snapshot or recheck and commit a change atomically."""
+        with self._lock, self.conn:
+            self.conn.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+            yield self.conn
 
     def purge_scope(self, scope: str) -> dict[str, int]:
         """Delete every row for a scope. Returns how many rows were removed.
@@ -722,6 +721,11 @@ class Store:
         with self._lock, self.conn:
             self.conn.execute("BEGIN IMMEDIATE")
             self.conn.execute("CREATE TABLE IF NOT EXISTS schema_migrations (name TEXT PRIMARY KEY NOT NULL)")
+            self.conn.execute(
+                """CREATE TABLE IF NOT EXISTS pending_paths (
+                    kind TEXT NOT NULL, path TEXT NOT NULL, PRIMARY KEY(kind, path)
+                )"""
+            )
             if self.conn.execute("SELECT 1 FROM schema_migrations WHERE name='project_registry_v1'").fetchone():
                 return
 

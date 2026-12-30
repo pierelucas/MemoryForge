@@ -156,9 +156,13 @@ def _stage_restore(archive_path: Path, config: Path, database: Path) -> dict:
                 "SELECT id, uuid, scope, text, embedding, kind, source, confidence, pinned, forgotten, "
                 "superseded_by, tier, recalls, last_recalled_at, importance, created_at, updated_at FROM memories LIMIT 0"
             )
+            # Restored directories may belong to another machine or checkout.
+            with store.registry_transaction(write=True) as conn:
+                conn.execute("INSERT OR IGNORE INTO pending_paths SELECT 'root', canonical_path FROM project_roots")
+                conn.execute("INSERT OR IGNORE INTO pending_paths SELECT 'repo', common_git_dir FROM local_repos")
             store.list_dreams(None, limit=1)
             store.personas_in(["global"])
-    except (zipfile.BadZipFile, KeyError, UnicodeError, json.JSONDecodeError, ConfigError, sqlite3.Error) as exc:
+    except (zipfile.BadZipFile, KeyError, UnicodeError, json.JSONDecodeError, ConfigError, sqlite3.Error, ValueError) as exc:
         raise BackupError("Das Backup konnte nicht validiert werden.") from exc
     return manifest
 
