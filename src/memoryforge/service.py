@@ -40,6 +40,25 @@ class MemoryService:
     def close(self) -> None:
         self.store.close()
 
+    @staticmethod
+    def _project_name(name: str) -> str:
+        name = name.strip()
+        if not name or contains_secret(name):
+            raise ValueError("Invalid project name")
+        return name
+
+    def create_project(self, name: str) -> str:
+        return self.store.create_project(self._project_name(name))
+
+    def list_projects(self, *, include_archived: bool = False) -> list[dict]:
+        return self.store.list_projects(include_archived=include_archived)
+
+    def rename_project(self, project_id: str, name: str) -> None:
+        self.store.rename_project(project_id, self._project_name(name))
+
+    def archive_project(self, project_id: str) -> None:
+        self.store.archive_project(project_id)
+
     def add(
         self,
         text: str,

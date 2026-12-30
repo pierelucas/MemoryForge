@@ -10,11 +10,15 @@ Ein Projekt „Shop“ umfasst die Repositories api und web sowie einen Ordner f
 
 ## P0 · test/scope-contract
 
+Abgeschlossen in PR #3. Die Referenzdatenbank liegt als SQL-Schema in `tests/fixtures/schema_060.sql`. Die künftigen Resolver-Fälle stehen in `tests/conftest.py`.
+
 - In `tests/test_memory.py`, `test_mcp.py`, `test_search.py` und `test_migration.py` die bisherigen Regeln erfassen. Insbesondere gibt `scope.py:detect_scope` ohne Origin global zurück. `normalize_scope` macht aus all und * einen Leerwert. `service.py` verwendet Leerwerte je nach Operation unterschiedlich.
 - Mit temporären Git-Repositories, zwei Worktrees, einem Ordner ohne Git und einer synthetischen 0.6.0-Datenbank Referenzen erzeugen. UUIDs, Texte, FTS-Treffer, Pins, Ersetzungen, vergessene Einträge, Personas, Dreams sowie JSON und ZIP vor Migration vergleichen können.
 - Abnahme — bestehende Tests grün. Für alle folgenden Fälle Eingaben und Sollwerte als parametrisierte Testdaten bereitstellen. Verhalten jeweils im implementierenden PR aktiv testen.
 
 ## P1 · feat/project-registry
+
+Erster Teil umgesetzt — Schema, Kollisionsprüfung, stabile Projekt-IDs und Serviceoperationen für Anlegen, Auflisten, Umbenennen und Archivieren. Nächster Teil — Root- und Repo-Bindungen, Git-Identität, Wechselvorschau und Sperren für archivierte Ziele. Die automatische Scope-Auflösung bleibt bis P2 unverändert.
 
 In `db.py` eine wiederholbare, transaktionale Migration ergänzen. Bestehende Scope-Strings und Fremdverweise unverändert lassen. Vorab nach Kollisionen mit dem neuen Präfix suchen. Bei Konflikten abbrechen und betroffene IDs zur manuellen Auflösung nennen.
 

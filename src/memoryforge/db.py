@@ -79,6 +79,32 @@ CREATE TABLE IF NOT EXISTS personas (
 """
 
 
+# Execute individually inside one transaction. executescript commits pending work.
+_PROJECT_DDL = (
+    """CREATE TABLE projects (
+        id TEXT PRIMARY KEY NOT NULL,
+        name TEXT NOT NULL CHECK(length(trim(name)) > 0),
+        created_at TEXT NOT NULL,
+        archived_at TEXT
+    )""",
+    """CREATE TABLE project_roots (
+        canonical_path TEXT PRIMARY KEY NOT NULL,
+        project_id TEXT NOT NULL REFERENCES projects(id)
+    )""",
+    """CREATE TABLE repo_bindings (
+        repo_scope TEXT PRIMARY KEY NOT NULL,
+        project_id TEXT NOT NULL REFERENCES projects(id)
+    )""",
+    """CREATE TABLE local_repos (
+        common_git_dir TEXT PRIMARY KEY NOT NULL,
+        id TEXT NOT NULL UNIQUE,
+        confirmed_scope TEXT NOT NULL
+    )""",
+    "CREATE INDEX project_roots_by_project ON project_roots(project_id)",
+    "CREATE INDEX repo_bindings_by_project ON repo_bindings(project_id)",
+)
+
+
 def utc_now() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
 
@@ -138,7 +164,12 @@ class Store:
             os.chmod(path, 0o600)
         except OSError:
             pass
-        self._migrate_scopes()
+        try:
+            self._migrate_projects()
+            self._migrate_scopes()
+        except Exception:
+            self.conn.close()
+            raise
 
     def close(self) -> None:
         with self._lock:
@@ -684,6 +715,59 @@ class Store:
                 ).fetchall()
                 by_id.update({row["uuid"]: row_to_dict(row) for row in rows})
         return [by_id[memory_id] for memory_id in ids if memory_id in by_id]
+
+    def _migrate_projects(self) -> None:
+        from memoryforge.scope import normalize_scope
+
+        with self._lock, self.conn:
+            self.conn.execute("BEGIN IMMEDIATE")
+            self.conn.execute("CREATE TABLE IF NOT EXISTS schema_migrations (name TEXT PRIMARY KEY NOT NULL)")
+            if self.conn.execute("SELECT 1 FROM schema_migrations WHERE name='project_registry_v1'").fetchone():
+                return
+
+            conflicts = []
+            for table in ("memories", "dreams", "personas"):
+                for row in self.conn.execute(f"SELECT id, scope FROM {table}"):
+                    scope = normalize_scope(row["scope"]).casefold()
+                    if scope.startswith(("workspace:", "project:local/")):
+                        conflicts.append(f"{table}#{row['id']}")
+            if conflicts:
+                raise ValueError("Reserved project scope in legacy rows: " + ", ".join(conflicts))
+
+            for statement in _PROJECT_DDL:
+                self.conn.execute(statement)
+            self.conn.execute("INSERT INTO schema_migrations(name) VALUES ('project_registry_v1')")
+
+    def create_project(self, name: str) -> str:
+        project_id = str(uuid.uuid4())
+        with self._lock, self.conn:
+            self.conn.execute(
+                "INSERT INTO projects(id, name, created_at) VALUES (?, ?, ?)", (project_id, name, utc_now())
+            )
+        return project_id
+
+    def list_projects(self, *, include_archived: bool = False) -> list[dict]:
+        query = "SELECT * FROM projects"
+        if not include_archived:
+            query += " WHERE archived_at IS NULL"
+        with self._lock:
+            return [dict(row) for row in self.conn.execute(query + " ORDER BY name, id")]
+
+    def rename_project(self, project_id: str, name: str) -> None:
+        with self._lock, self.conn:
+            result = self.conn.execute(
+                "UPDATE projects SET name=? WHERE id=? AND archived_at IS NULL", (name, project_id)
+            )
+            if not result.rowcount:
+                raise KeyError(project_id)
+
+    def archive_project(self, project_id: str) -> None:
+        with self._lock, self.conn:
+            result = self.conn.execute(
+                "UPDATE projects SET archived_at=? WHERE id=? AND archived_at IS NULL", (utc_now(), project_id)
+            )
+            if not result.rowcount:
+                raise KeyError(project_id)
 
     def _migrate_columns(self) -> None:
         with self._lock:
