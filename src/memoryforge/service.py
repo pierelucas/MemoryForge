@@ -64,6 +64,11 @@ class MemoryService:
     def context(self, scope=None, *, cwd=None, repo_scope=None, include_global=False) -> Context:
         return resolve(self.bindings, scope, cwd=cwd, repo_scope=repo_scope, include_global=include_global)
 
+    def skills(self, scope, *, repo_scope=None):
+        from memoryforge.skills import Skills
+
+        return Skills(self, self.context(scope, repo_scope=repo_scope))
+
     def _target(self, scope, detect=False):
         if scope is None and not detect:
             scope = "global"
