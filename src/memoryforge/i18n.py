@@ -9,6 +9,11 @@ LANGS = ("en", "de")
 DEFAULT_LANG = "en"
 
 EN: dict[str, str] = {
+    "index.sources": "Read from",
+    "index.include_global": "Include global",
+    "scope_required": "Choose a scope",
+    "scope_invalid": "Invalid scope",
+    "scope_conflict": "Check project binding",
     # Navigation
     "nav.tools": "Notebook tools",
     "nav.scopes": "Scopes",
@@ -38,9 +43,9 @@ EN: dict[str, str] = {
     "index.scope_name": "New or full name",
     "index.scope_custom_hint": "If this field is filled, it wins over the select above. A git URL is normalized.",
     "index.matches": "{count} matches for “{query}”.",
-    "index.lede_global": "Applies in every project. Agents read this too, whichever repo they are in.",
-    "index.lede_project": "This repository. Below it are the global facts that are also read here.",
-    "index.lede_all": "Everything that is stored. A project search only sees that project plus Global.",
+    "index.lede_global": "Shared only when explicitly selected.",
+    "index.lede_project": "This scope and its shared project memories.",
+    "index.lede_all": "All memories. Select a scope before writing.",
     "index.empty_search": "Nothing found.",
     "index.empty_view": "Nothing in this view yet.",
     "index.empty_project": "Nothing in this project yet.",
@@ -186,6 +191,11 @@ EN: dict[str, str] = {
 }
 
 DE: dict[str, str] = {
+    "index.sources": "Quellen",
+    "index.include_global": "Global einbeziehen",
+    "scope_required": "Scope auswählen",
+    "scope_invalid": "Ungültiger Scope",
+    "scope_conflict": "Projektzuordnung prüfen",
     # Navigation
     "nav.tools": "Notizbuch-Werkzeuge",
     "nav.scopes": "Scopes",
@@ -215,9 +225,9 @@ DE: dict[str, str] = {
     "index.scope_name": "Neuer oder voller Name",
     "index.scope_custom_hint": "Wenn das Feld gefüllt ist, gilt es statt der Auswahl oben. Eine Git-URL wird umgeschrieben.",
     "index.matches": "{count} Treffer für „{query}“.",
-    "index.lede_global": "Gilt in jedem Projekt. Agenten lesen das hier mit, egal in welchem Repo sie stehen.",
-    "index.lede_project": "Dieses Repository. Darunter die globalen Fakten, die hier mitgelesen werden.",
-    "index.lede_all": "Alles, was gespeichert ist. Die Suche eines Projekts sieht nur dieses Projekt plus Global.",
+    "index.lede_global": "Nur bei ausdrücklicher Auswahl sichtbar.",
+    "index.lede_project": "Dieser Bereich und gemeinsame Projekterinnerungen.",
+    "index.lede_all": "Alle Erinnerungen. Zum Schreiben einen Bereich auswählen.",
     "index.empty_search": "Nichts gefunden.",
     "index.empty_view": "Noch nichts in dieser Ansicht.",
     "index.empty_project": "In diesem Projekt liegt noch nichts.",

@@ -22,7 +22,7 @@ from memoryforge.config import PROVIDERS, known_model, load_config, model_catalo
 from memoryforge.i18n import kind_label, normalize_lang, translate
 from memoryforge.providers import ProviderError, provider_or_custom, resolve_models
 from memoryforge.safety import redact
-from memoryforge.scope import normalize_scope, scope_label, scope_path_label
+from memoryforge.scope import ScopeError, normalize_scope, scope_label, scope_path_label
 from memoryforge.service import get_service, seed_demo
 
 PACKAGE = Path(__file__).resolve().parent
@@ -222,7 +222,7 @@ def create_app() -> FastAPI:
     from memoryforge.mcp_server import build_mcp
 
     bind = os.environ.get("MEMORYFORGE_BIND_HOST", "127.0.0.1")
-    mcp = build_mcp()
+    mcp = build_mcp(http=True)
     security = None
     if bind in {"127.0.0.1", "localhost", "::1"}:
         security = TransportSecuritySettings(
@@ -279,6 +279,8 @@ def create_app() -> FastAPI:
         # bar used to select nothing in the sidebar and fall back to global
         # in the composer.
         active = normalize_scope(scope)
+        include_global = request.query_params.get("include_global") == "1"
+        context = service.context(scope, include_global=include_global) if active else None
         chosen = layer if layer in {"durable", "daily", "dreams"} else ""
         tier = chosen if chosen in {"durable", "daily"} else None
         also: list = []
@@ -291,14 +293,15 @@ def create_app() -> FastAPI:
                 q.strip(),
                 scope=active or None,
                 limit=40,
-                include_global=bool(active) and active != "global",
+                include_global=include_global,
                 record=True,
             )
             if tier:
                 rows = [row for row in rows if (row.get("tier") or "durable") == tier]
         elif active and active != "global":
             rows = service.list_memories(active, limit=80, tier=tier)
-            also = service.list_memories("global", limit=40, tier=tier)
+            if include_global:
+                also = service.list_memories("global", limit=40, tier=tier)
         else:
             rows = service.list_memories(active or None, limit=80, tier=tier)
         persona_line = ""
@@ -311,13 +314,7 @@ def create_app() -> FastAPI:
             if not persona_line:
                 soul = ((own or {}).get("soul") or "").strip()
                 persona_line = soul.splitlines()[0][:80] if soul else ""
-        counts = service.store.tier_counts(active or None)
-        if active and active != "global":
-            extra = service.store.tier_counts("global")
-            counts = {
-                "durable": counts.get("durable", 0) + extra.get("durable", 0),
-                "daily": counts.get("daily", 0) + extra.get("daily", 0),
-            }
+        counts = service.store.tier_counts(context.read_scopes if context else None)
         return templates.TemplateResponse(
             request,
             "index.html",
@@ -332,6 +329,8 @@ def create_app() -> FastAPI:
                 counts=counts,
                 dream_count=len(service.list_dreams(active or None, limit=200)),
                 persona_line=persona_line,
+                sources=context.read_scopes if context else (),
+                include_global=include_global,
                 msg=msg,
                 err=err,
                 draft=draft,
@@ -349,9 +348,10 @@ def create_app() -> FastAPI:
     ):
         service = get_service()
         lang = load_config().ui.lang
-        chosen = normalize_scope(scope_custom or scope or "global") or "global"
+        chosen = normalize_scope(scope_custom or scope)
         daily = tier == "daily"
         try:
+            chosen = service.context(scope_custom or scope or None).write_scope
             if daily:
                 result = service.note(text, scope=chosen, source="ui", detect=False)
             else:
@@ -359,7 +359,7 @@ def create_app() -> FastAPI:
         except ValueError as exc:
             return render_index(
                 request,
-                scope=chosen,
+                scope="" if isinstance(exc, ScopeError) else chosen,
                 draft={"text": redact(text), "daily": daily, "error": _error(lang, exc)},
             )
         stored_scope = result["memories"][0]["scope"] if result["memories"] else chosen
@@ -384,6 +384,8 @@ def create_app() -> FastAPI:
             raise HTTPException(status_code=404)
         target = scope_custom.strip() or memory_scope
         try:
+            if scope and normalize_scope(scope) != current["scope"]:
+                raise HTTPException(status_code=409)
             row = service.update(memory_id, text, scope=target or None, move=True)
         except KeyError:
             raise HTTPException(status_code=404) from None
@@ -422,7 +424,7 @@ def create_app() -> FastAPI:
         row = service.store.get(memory_id)
         if row is None or row["forgotten"]:
             raise HTTPException(status_code=404)
-        service.forget(memory_id)
+        service.forget(memory_id, scope=row["scope"])
         return _redirect(_home(row["scope"], translate(load_config().ui.lang, "flash.forgotten")))
 
     @app.get("/scopes/forget", response_class=HTMLResponse)
@@ -492,7 +494,7 @@ def create_app() -> FastAPI:
         row = get_service().store.get(memory_id)
         if row is None:
             raise HTTPException(status_code=404)
-        get_service().pin(memory_id, not row["pinned"])
+        get_service().pin(memory_id, not row["pinned"], scope=scope or row["scope"])
         return _redirect(_home(scope or row["scope"]))
 
     @app.get("/persona", response_class=HTMLResponse)
@@ -532,7 +534,7 @@ def create_app() -> FastAPI:
         from memoryforge.persona import format_identity
 
         lang = load_config().ui.lang
-        resolved = normalize_scope(scope) or "global"
+        resolved = get_service().context(scope).write_scope
         service = get_service()
         try:
             service.set_persona(resolved, "identity", format_identity(name, vibe, emoji))
@@ -713,9 +715,16 @@ def create_app() -> FastAPI:
             background=BackgroundTask(dest.unlink, missing_ok=True),
         )
 
+    @app.exception_handler(ScopeError)
+    async def scope_error(request, exc):
+        if request.url.path.startswith("/api/"):
+            return JSONResponse({"error": exc.code}, status_code=400)
+        return HTMLResponse(translate(load_config().ui.lang, exc.code), status_code=422)
+
     @app.get("/api/memories")
-    def api_list(q: str = "", scope: str = "", limit: int = 20):
+    def api_list(q: str = "", scope: str = "", limit: int = 20, include_global: bool = False):
         service = get_service()
+        scope = service.context(scope or None, include_global=include_global)
         if q.strip():
             rows = service.search(q.strip(), scope=scope or None, limit=limit)
         else:
@@ -725,7 +734,7 @@ def create_app() -> FastAPI:
     @app.post("/api/memories")
     def api_add(payload: dict):
         text = str(payload.get("text") or "")
-        scope = payload.get("scope")
+        scope = get_service().context(payload.get("scope"))
         try:
             result = get_service().add(text, scope=scope, source="api", detect=False)
         except ValueError as exc:
@@ -745,6 +754,9 @@ def _page(request: Request, **extra) -> dict:
     service = get_service()
     lang = load_config().ui.lang
     scopes = service.store.scopes()
+    labels = {"workspace:" + p["id"]: p["name"] + " · " + p["id"][:8] for p in service.list_projects()}
+    existing = {row["scope"] for row in scopes}
+    scopes.extend({"scope": key, "count": 0} for key in labels if key not in existing)
     context = {
         "request": request,
         "version": __version__,
@@ -754,8 +766,8 @@ def _page(request: Request, **extra) -> dict:
             {
                 "scope": row["scope"],
                 "count": row["count"],
-                "label": scope_label(row["scope"]),
-                "path_label": scope_path_label(row["scope"]),
+                "label": labels.get(row["scope"], scope_label(row["scope"])),
+                "path_label": labels.get(row["scope"], scope_path_label(row["scope"])),
             }
             for row in scopes
         ],

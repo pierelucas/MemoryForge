@@ -221,6 +221,6 @@ def test_cli_mcp_and_notebook_share_scopes(notebook, tmp_path):
             assert not result.is_error and "A global synthetic preference." in result.content[0].text
 
     asyncio.run(asyncio.wait_for(check_tools(), timeout=12))
-    response = httpx.get(f"{notebook}/", params={"scope": SCOPE})
+    response = httpx.get(f"{notebook}/", params={"scope": SCOPE, "include_global": "1"})
     response.raise_for_status()
     assert NOTE in response.text and "A global synthetic preference." in response.text

@@ -269,12 +269,12 @@ def test_mcp_reports_unknown_ids_instead_of_raising():
     mcp = build_mcp()
 
     async def call():
-        return await mcp.call_tool("memory_forget", {"memory_id": "missing"})
+        return await mcp.call_tool("memory_forget", {"memory_id": "missing", "scope": "global"})
 
     result = asyncio.run(call())
     content = result[1] if isinstance(result, tuple) else result
     text = content[0].text if isinstance(content, list) else str(content)
-    assert "Unbekannte Id" in text
+    assert "not_found" in text
 
 
 def test_a_config_change_does_not_close_the_service_a_request_still_holds():

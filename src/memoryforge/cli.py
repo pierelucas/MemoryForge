@@ -11,6 +11,7 @@ import sys
 import time
 import webbrowser
 import xml.sax.saxutils
+from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
 
@@ -27,6 +28,68 @@ from memoryforge.service import get_service, reset
 app = typer.Typer(add_completion=False, help="Lokales Gedächtnis für Coding-Agenten.", no_args_is_help=False)
 config_app = typer.Typer(help="Konfiguration lesen und setzen.")
 app.add_typer(config_app, name="config")
+
+
+project_app = typer.Typer(no_args_is_help=True)
+context_app = typer.Typer(no_args_is_help=True)
+app.add_typer(project_app, name="project")
+app.add_typer(context_app, name="context")
+
+
+def _local(scope=None, include_global=False):
+    try:
+        return get_service().context(scope, cwd=Path.cwd(), include_global=include_global)
+    except ValueError as exc:
+        raise typer.BadParameter(tr_message(str(exc))) from exc
+
+
+@context_app.command("show")
+def show_context(scope: str | None = None, include_global: bool = False):
+    typer.echo(json.dumps(asdict(_local(scope, include_global)), indent=2))
+
+
+@project_app.command("create")
+def project_create(name: str):
+    typer.echo(get_service().create_project(name))
+
+
+@project_app.command("list")
+def project_list(archived: bool = False):
+    typer.echo(json.dumps(get_service().list_projects(include_archived=archived), ensure_ascii=False, indent=2))
+
+
+@project_app.command("rename")
+def project_rename(project_id: str, name: str):
+    get_service().rename_project(project_id, name)
+
+
+@project_app.command("archive")
+def project_archive(project_id: str):
+    get_service().archive_project(project_id)
+
+
+def _confirm_binding(preview, yes):
+    typer.echo(json.dumps(asdict(preview), indent=2))
+    if not yes:
+        typer.confirm(tr("Zuordnung bestätigen?"), abort=True)
+    typer.echo(json.dumps(asdict(get_service().bindings.confirm(preview))))
+
+
+@project_app.command("bind-root")
+def bind_root(project_id: str, path: Path, yes: bool = False):
+    _confirm_binding(get_service().bindings.preview_root(path, project_id), yes)
+
+
+@project_app.command("bind-repo")
+def bind_repo(project_id: str, path: Path, yes: bool = False):
+    _confirm_binding(get_service().bindings.preview_repo(path, project_id), yes)
+
+
+@project_app.command("unbind")
+def unbind(key: str, yes: bool = False):
+    bindings = get_service().bindings
+    preview = bindings.preview_detach_repo(key) if key.startswith("project:") else bindings.preview_root(Path(key), None)
+    _confirm_binding(preview, yes)
 
 
 @app.callback(invoke_without_command=True)
@@ -147,15 +210,10 @@ def search(
     query: str = typer.Argument(...),
     scope: str | None = typer.Option(None, "--scope"),
     limit: int = typer.Option(8, "--limit"),
+    include_global: bool = False,
 ) -> None:
-    """Sucht per Bedeutung und Volltext. Ohne --scope im Repo: Projekt plus global."""
-    resolved = scope
-    if scope is None:
-        from memoryforge.scope import detect_scope
-
-        # Outside a repository this is a global search. Passing None used to
-        # search every project as well, which contradicted the scope table.
-        resolved = detect_scope()
+    """Sucht im Kontext. Global nur mit --include-global."""
+    resolved = _local(scope, include_global)
     rows = get_service().search(query, scope=resolved, limit=limit, record=True)
     if not rows:
         typer.echo(tr("Nichts gefunden."))
@@ -171,7 +229,7 @@ def list_memories(
     limit: int = typer.Option(50, "--limit"),
 ) -> None:
     """Listet aktive Erinnerungen."""
-    rows = get_service().list_memories(scope, limit=limit)
+    rows = get_service().list_memories(None if scope == "all" else _local(scope), limit=limit)
     if not rows:
         typer.echo(tr("Keine Erinnerungen."))
         return
@@ -181,10 +239,10 @@ def list_memories(
 
 
 @app.command()
-def forget(memory_id: str = typer.Argument(...)) -> None:
+def forget(memory_id: str = typer.Argument(...), scope: str | None = None) -> None:
     """Blendet eine Erinnerung aus."""
     try:
-        get_service().forget(memory_id)
+        get_service().forget(memory_id, scope=_local(scope))
     except KeyError:
         typer.echo(tr("Unbekannte Id."), err=True)
         raise typer.Exit(code=1) from None
@@ -195,10 +253,11 @@ def forget(memory_id: str = typer.Argument(...)) -> None:
 def pin(
     memory_id: str = typer.Argument(...),
     off: bool = typer.Option(False, "--off", help="Anheftung lösen"),
+    scope: str | None = None,
 ) -> None:
     """Heftet eine Erinnerung an die Session-Karte."""
     try:
-        row = get_service().pin(memory_id, not off)
+        row = get_service().pin(memory_id, not off, scope=_local(scope))
     except KeyError:
         typer.echo(tr("Unbekannte Id."), err=True)
         raise typer.Exit(code=1) from None
@@ -231,7 +290,7 @@ def note(
 @app.command()
 def dream(scope: str | None = typer.Option(None, "--scope")) -> None:
     """Fasst Duplikate zusammen und befördert Tagesnotizen, wenn eine KI an ist."""
-    result = get_service().dream(scope)
+    result = get_service().dream(_local(scope).write_scope)
     typer.echo(tr_message(result["message"]))
     if not result["ok"]:
         raise typer.Exit(code=1)
@@ -246,9 +305,9 @@ def persona(
 ) -> None:
     """Zeigt oder setzt Identität und Stimme. Global gilt überall, Projekt gewinnt."""
     service = get_service()
-    resolved = scope or "global"
+    resolved = _local(scope)
     if action == "show":
-        typer.echo(service.brief(resolved if scope else None).get("card") or "")
+        typer.echo(service.brief(resolved).get("card") or "")
         return
     if action != "set" or not slot:
         typer.echo(tr("Verwendung: memoryforge persona set identity|soul TEXT [--scope ...]"), err=True)
@@ -259,9 +318,9 @@ def persona(
         typer.echo(tr_message(str(exc)), err=True)
         raise typer.Exit(code=1) from exc
     if row is None:
-        typer.echo(tr("{slot} in {scope} gelöscht.", slot=slot, scope=resolved))
+        typer.echo(tr("{slot} in {scope} gelöscht.", slot=slot, scope=resolved.write_scope))
     else:
-        typer.echo(tr("{slot} in {scope} gesetzt.", slot=slot, scope=resolved))
+        typer.echo(tr("{slot} in {scope} gesetzt.", slot=slot, scope=resolved.write_scope))
 
 
 @app.command()
@@ -754,4 +813,8 @@ def localize_help(lang: str | None = None) -> None:
 def run() -> None:
     """Console entry point: help in the configured language, then the CLI."""
     localize_help()
-    app()
+    try:
+        app()
+    except (KeyError, ValueError, OSError) as exc:
+        typer.echo(tr_message(str(exc)), err=True)
+        raise SystemExit(1) from exc

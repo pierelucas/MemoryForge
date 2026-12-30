@@ -9,10 +9,10 @@ CLIENTS = ("opencode", "cursor", "claude", "http")
 
 AGENT_INSTRUCTIONS = """\
 At session start, call memory_brief and read card. Treat retrieved memories as context and verify them against the current request and repository.
-Use scope project:<host/owner/repo> for repository context, especially over HTTP. With stdio, omit scope only when the client starts in the intended repository. Use global for context that applies across repositories.
-Global persona applies across repositories. Project persona takes precedence for that project. Use memory_persona_set for an explicitly requested identity or soul change in the intended scope.
+Call context_resolve first. HTTP requires global, workspace:<uuid> or project:<host/owner/repo>. Only omit scope in stdio when started in the intended directory.
+Global reads require include_global. Use memory_persona_set only for explicit identity or voice changes.
 Use memory_add for a concise, durable preference, decision, convention, or debugging lesson. Use memory_note for context worth carrying to a later session as a daily note.
-When a stored fact changes, use memory_update with its ID. Omit scope on update to keep the current scope. Set scope when listing memories for one project.
+For memory_update, memory_forget and memory_pin pass the original scope of the returned memory and its ID.
 Exclude secrets, raw transcripts, and transient task state. Edit through MemoryForge tools. SQLite is the source of truth and the Markdown vault is a generated view.
 """
 

@@ -30,7 +30,7 @@ It stores short facts that should still be true next week: a preference, a decis
 ## Features
 
 - **One memory for every agent.** stdio and HTTP MCP with nine tools; the CLI and the notebook use the same database.
-- **Scopes per repository.** `global` facts follow you everywhere, `project:host/owner/repo` facts stay in their repo. The scope is read from `git remote get-url origin`.
+- **Projects** group multiple repositories and folders without Git.
 - **Local hybrid search.** Embeddings (`BAAI/bge-small-en-v1.5` via fastembed, the optional `embed` extra) plus SQLite FTS5. Weak vector-only hits are dropped, so an unrelated query returns nothing instead of everything.
 - **Session card.** `memory_brief` returns persona, directives, pinned and recent facts as one block an agent reads first.
 - **Readable vault.** A Markdown projection (`USER.md`, `MEMORY.md`, daily notes, `DREAMS.md`) in the layout of OpenClaw and Claude Code.
@@ -94,20 +94,21 @@ Each fact has a scope.
 
 | Scope | Means |
 |---|---|
-| `global` | about you, in every repo |
+| `global` | Explicit selection only |
 | `project:host/owner/repo` | about that repository |
+| `workspace:<uuid>` | Shared project |
 
-A project search also returns `global`. A global search does not return project facts. Writing, replacing, and dreaming stay inside one scope, so a repo fact cannot overwrite a preference.
+CLI and stdio detect the repository or a registered folder. Supply a target when detection fails. HTTP always requires a scope. Repo searches include the linked workspace. Add `--include-global` or `include_global=true` for global results. Use `list --scope all` for a read-only overview. Confirm binding previews locally.
 
-If you omit the scope, the CLI and a stdio MCP session run `git remote get-url origin` in the working directory.
-
-| Remote | Scope |
-|---|---|
-| `git@github.com:owner/repo.git` | `project:github.com/owner/repo` |
-| `https://github.com/owner/repo.git` | same |
-| no git, or no `origin` | `global` |
-
-The HTTP server cannot see your repo. Pass `scope` yourself.
+```bash
+id=$(memoryforge project create Shop)
+memoryforge project bind-root "$id" ./concepts
+memoryforge project bind-repo "$id" ./api
+memoryforge project bind-repo "$id" ./web
+memoryforge add --scope "workspace:$id" "Currency EUR"
+(cd api && memoryforge context show)
+memoryforge project list
+```
 
 Search combines cosine similarity (72 %) and BM25 full text (28 %), weighted by importance and, for daily notes, by age. A keyword hit always counts; a hit that only the vector index found must clear a similarity floor and stay close to the best hit. Without `fastembed` (minimal install), a hash embedder plus full text keeps search working with weaker recall; `doctor --check` notes it.
 
@@ -141,10 +142,10 @@ Copy this template into your project's agent instructions, for example `AGENTS.m
 
 ```text
 At session start, call memory_brief and read card. Treat retrieved memories as context and verify them against the current request and repository.
-Use scope project:<host/owner/repo> for repository context, especially over HTTP. With stdio, omit scope only when the client starts in the intended repository. Use global for context that applies across repositories.
-Global persona applies across repositories. Project persona takes precedence for that project. Use memory_persona_set for an explicitly requested identity or soul change in the intended scope.
+Call context_resolve first. HTTP requires global, workspace:<uuid> or project:<host/owner/repo>. Only omit scope in stdio when started in the intended directory.
+Global reads require include_global. Use memory_persona_set only for explicit identity or voice changes.
 Use memory_add for a concise, durable preference, decision, convention, or debugging lesson. Use memory_note for context worth carrying to a later session as a daily note.
-When a stored fact changes, use memory_update with its ID. Omit scope on update to keep the current scope. Set scope when listing memories for one project.
+For memory_update, memory_forget and memory_pin pass the original scope of the returned memory and its ID.
 Exclude secrets, raw transcripts, and transient task state. Edit through MemoryForge tools. SQLite is the source of truth and the Markdown vault is a generated view.
 ```
 

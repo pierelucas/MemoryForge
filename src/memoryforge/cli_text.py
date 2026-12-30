@@ -21,6 +21,8 @@ from functools import lru_cache
 from memoryforge.i18n import DEFAULT_LANG, normalize_lang
 
 EN: dict[str, str] = {
+    "Zuordnung bestätigen?": "Confirm binding?",
+    "Sucht im Kontext. Global nur mit --include-global.": "Search the current context. Use --include-global to add global memories.",
     # App and command help
     "Lokales Gedächtnis für Coding-Agenten.": "Local memory for coding agents.",
     "Konfiguration lesen und setzen.": "Read and change the configuration.",

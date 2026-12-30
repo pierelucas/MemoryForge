@@ -2,151 +2,101 @@ from __future__ import annotations
 
 import json
 import os
+from dataclasses import asdict
+from functools import wraps
+from pathlib import Path
 
 from mcp.server.mcpserver import MCPServer
 
 from memoryforge import __version__
 from memoryforge.connect import AGENT_INSTRUCTIONS
-from memoryforge.scope import detect_scope, normalize_scope
 from memoryforge.service import get_service
 
 
-def build_mcp() -> MCPServer:
+def build_mcp(*, http=False) -> MCPServer:
     mcp = MCPServer(
         "MemoryForge",
         instructions=AGENT_INSTRUCTIONS,
         version=__version__,
     )
 
-    @mcp.tool(description="Search durable memories by meaning and keywords.")
-    def memory_search(query: str, scope: str | None = None, limit: int = 8) -> str:
-        """Search durable memories by meaning and keywords.
+    def context(scope, include_global=False, repo_scope=None):
+        local = not http and os.environ.get("MEMORYFORGE_MCP_DETECT", "1") != "0"
+        return get_service().context(
+            scope, cwd=Path.cwd() if local else None, repo_scope=repo_scope, include_global=include_global
+        )
 
-        scope: 'global' or 'project:host/owner/repo'. Project searches also include global.
-        """
-        resolved = _scope_or_detect(scope)
-        rows = get_service().search(query, scope=resolved, limit=max(1, min(limit, 30)), record=True)
-        return _dump({"scope": resolved or "all", "memories": [_public(row) for row in rows]})
+    def tool(description):
+        def register(func):
+            @wraps(func)
+            def guarded(*args, **kwargs):
+                try:
+                    return _dump(func(*args, **kwargs))
+                except KeyError:
+                    return _error("not_found")
+                except ValueError as exc:
+                    return _error(str(exc))
 
-    @mcp.tool(description="Store a durable fact. Raw session text is distilled only if an LLM is enabled.")
+            return mcp.tool(description=description)(guarded)
+
+        return register
+
+    @tool("Resolve a scope and its readable sources. HTTP requires an explicit scope.")
+    def context_resolve(scope: str | None = None, repo_scope: str | None = None, include_global: bool = False) -> str:
+        return asdict(context(scope, include_global, repo_scope))
+
+    @tool("Search by meaning and keywords. Global results are opt-in.")
+    def memory_search(query: str, scope: str | None = None, limit: int = 8, include_global: bool = False) -> str:
+        ctx = context(scope, include_global)
+        rows = get_service().search(query, scope=ctx, limit=max(1, min(limit, 30)), record=True)
+        return {"scope": ctx.write_scope, "memories": [_public(row) for row in rows]}
+
+    def store(text, scope, source, daily):
+        ctx = context(scope)
+        service = get_service()
+        result = (service.note if daily else service.add)(text, scope=ctx, source=source)
+        return {**result, "scope": ctx.write_scope, "memories": [_public(row) for row in result["memories"]]}
+
+    @tool("Store a durable memory in one scope.")
     def memory_add(text: str, scope: str | None = None, source: str | None = None) -> str:
-        """Save text into long-term memory.
+        return store(text, scope, source or "mcp", False)
 
-        Pass scope 'global' for user preferences and 'project:host/owner/repo' for the repository.
-        If scope is omitted, a local stdio session uses the git remote of the working directory.
-        """
-        resolved = _scope_or_detect(scope)
-        try:
-            result = get_service().add(text, scope=resolved, source=source or "mcp", detect=False)
-        except ValueError as exc:
-            return _error(str(exc))
-        return _dump(
-            {
-                "scope": resolved or "global",
-                "noop": result["noop"],
-                "llm": result["llm"],
-                "warning": result.get("warning"),
-                "memories": [_public(row) for row in result["memories"]],
-            }
-        )
-
-    @mcp.tool(description="Store a working note for today. It is not rewritten. Dreaming may promote it later.")
+    @tool("Record a daily note.")
     def memory_note(text: str, scope: str | None = None) -> str:
-        """Append a daily note. Do not put secrets or a raw transcript here."""
-        resolved = _scope_or_detect(scope)
-        try:
-            result = get_service().note(text, scope=resolved, source="mcp", detect=False)
-        except ValueError as exc:
-            return _error(str(exc))
-        return _dump(
-            {
-                "scope": resolved or "global",
-                "tier": "daily",
-                "noop": result["noop"],
-                "memories": [_public(row) for row in result["memories"]],
-            }
-        )
+        return {**store(text, scope, "mcp", True), "tier": "daily"}
 
-    @mcp.tool(description="List active memories, newest first.")
-    def memory_list(scope: str | None = None, limit: int = 50) -> str:
-        """List memories. Without scope, list everything active."""
-        resolved = normalize_scope(scope) if scope else ""
-        rows = get_service().list_memories(resolved or None, limit=max(1, min(limit, 200)))
-        return _dump({"memories": [_public(row) for row in rows]})
+    @tool("List active memories in the resolved context.")
+    def memory_list(scope: str | None = None, limit: int = 50, include_global: bool = False) -> str:
+        rows = get_service().list_memories(context(scope, include_global), limit=limit)
+        return {"memories": [_public(row) for row in rows]}
 
-    @mcp.tool(description="Replace the text of one memory. Pass scope only to move it.")
+    @tool("Edit a memory in its owning scope.")
     def memory_update(memory_id: str, text: str, scope: str | None = None) -> str:
-        """Update a stored fact. Omit scope to keep the current one."""
-        try:
-            row = get_service().update(memory_id.strip(), text, scope=scope or None)
-        except KeyError:
-            return _error(f"Unbekannte Id: {memory_id.strip()}")
-        except ValueError as exc:
-            return _error(str(exc))
-        return _dump(_public(row))
+        return _public(get_service().update(memory_id.strip(), text, scope=context(scope)))
 
-    @mcp.tool(description="Forget one memory by id.")
-    def memory_forget(memory_id: str) -> str:
-        """Soft-delete a memory so it no longer appears in search."""
-        try:
-            get_service().forget(memory_id.strip())
-        except KeyError:
-            return _error(f"Unbekannte Id: {memory_id.strip()}")
-        return _dump({"forgotten": memory_id.strip()})
+    @tool("Forget a memory in its owning scope.")
+    def memory_forget(memory_id: str, scope: str | None = None) -> str:
+        get_service().forget(memory_id.strip(), scope=context(scope))
+        return {"forgotten": memory_id.strip()}
 
-    @mcp.tool(description="Pin or unpin a memory so it stays in the session brief.")
-    def memory_pin(memory_id: str, pinned: bool = True) -> str:
-        """Pin a memory (or unpin it when pinned is false)."""
-        try:
-            row = get_service().pin(memory_id.strip(), pinned)
-        except KeyError:
-            return _error(f"Unbekannte Id: {memory_id.strip()}")
-        return _dump(_public(row))
+    @tool("Pin or unpin a memory in its owning scope.")
+    def memory_pin(memory_id: str, pinned: bool = True, scope: str | None = None) -> str:
+        return _public(get_service().pin(memory_id.strip(), pinned, scope=context(scope)))
 
-    @mcp.tool(description="Set identity or soul for a scope. Empty text clears that slot. Dreaming does not change this.")
+    @tool("Set identity or soul. Empty text clears the slot.")
     def memory_persona_set(slot: str, text: str, scope: str | None = None) -> str:
-        """Set who the agent is in this scope.
+        ctx = context(scope)
+        row = get_service().set_persona(ctx, slot, text)
+        return {"scope": ctx.write_scope, "slot": slot, "cleared": row is None, "persona": row}
 
-        slot is 'identity' (name, vibe, emoji) or 'soul' (voice and boundaries).
-        Use global for every repo, or project:host/owner/repo for one repository.
-        """
-        resolved = _scope_or_detect(scope)
-        try:
-            row = get_service().set_persona(resolved, slot, text)
-        except ValueError as exc:
-            return _error(str(exc))
-        return _dump({"scope": resolved, "slot": slot, "cleared": row is None, "persona": row})
-
-    @mcp.tool(description="Session card: persona, directives, standing facts, recent notes. Read card first.")
-    def memory_brief(scope: str | None = None) -> str:
-        """Return the operating context an agent should read before working.
-
-        Pass the project scope when you know the git remote. Otherwise the working directory is used.
-        """
-        resolved = _scope_or_detect(scope)
-        card = get_service().brief(resolved or None, detect=False)
-        return _dump(
-            {
-                "scope": card["scope"],
-                "card": card.get("card") or "",
-                "persona": card.get("persona") or {},
-                "memories": [_public(row) for row in card["memories"]],
-                "directives": [_public(row) for row in card.get("directives", [])],
-                "durable": [_public(row) for row in card.get("durable", [])],
-                "daily": [_public(row) for row in card.get("daily", [])],
-                "files": card.get("files") or {},
-            }
-        )
+    @tool("Read the session card before working.")
+    def memory_brief(scope: str | None = None, include_global: bool = False) -> str:
+        card = get_service().brief(context(scope, include_global))
+        for key in ("memories", "directives", "durable", "daily"):
+            card[key] = [_public(row) for row in card[key]]
+        return card
 
     return mcp
-
-
-def _scope_or_detect(scope: str | None) -> str:
-    if scope and scope.strip():
-        return normalize_scope(scope)
-    if os.environ.get("MEMORYFORGE_MCP_DETECT", "1") != "0":
-        return detect_scope()
-    return "global"
 
 
 def _public(row: dict) -> dict:
