@@ -99,7 +99,7 @@ class Skills:
         with self.transaction(write=True) as conn:
             return self._draft(conn, slug, data, evidence=evidence)
 
-    def _draft(self, conn, slug, data, *, evidence=(), copied_from=None, actor="user", reason="proposal"):
+    def _draft(self, conn, slug, data, *, evidence=(), copied_from=None, actor="user", reason="proposal", force=False):
         if slugify(slug) != slug:
             raise ValueError("Invalid slug")
         body = validate(data)
@@ -115,7 +115,7 @@ class Skills:
             AND status IN ('draft','active') AND (status='active' OR base_version IS ?)""",
             (sid, digest, skill["active_version"]),
         ).fetchone()
-        if duplicate and not copied_from:
+        if duplicate and not copied_from and not force:
             return dict(self._row(conn, slug, duplicate[0]))
         version = conn.execute(
             "SELECT coalesce(max(version),0)+1 FROM skill_versions WHERE skill_id=?", (sid,)
@@ -151,6 +151,11 @@ class Skills:
             if revision != row["revision"]:
                 raise ValueError("Stale revision")
             if action == "rollback" and row["status"] == "retired":
+                if conn.execute(
+                    "SELECT 1 FROM skill_decisions WHERE skill_id=? AND version=? AND action='invalidate'",
+                    (row["skill_id"], version),
+                ).fetchone():
+                    raise ValueError("Evidence removed")
                 ids = [
                     r[0]
                     for r in conn.execute(
@@ -196,3 +201,57 @@ class Skills:
             if not row or row["scope"] not in self.ctx.read_scopes or row["scope"] == "global":
                 raise ScopeError("scope_invalid")
             return {**dict(row), **content(row)}
+
+    def export(self):
+        return {
+            "format": "memoryforge.skills.v1",
+            "skills": [
+                {"slug": r["slug"], "content": content(r)}
+                for r in self.versions()
+                if r["status"] == "active" and not r["disabled_at"]
+            ],
+        }
+
+    def import_drafts(self, payload):
+        if not isinstance(payload, dict) or payload.get("format") != "memoryforge.skills.v1":
+            raise ValueError("Invalid skill format")
+        items = payload.get("skills")
+        if not isinstance(items, list) or len(items) > 1000:
+            raise ValueError("Invalid skill list")
+        with self.transaction(write=True) as conn:
+            for item in items:
+                if not isinstance(item, dict) or set(item) != {"slug", "content"}:
+                    raise ValueError("Invalid skill export")
+                self._draft(conn, item["slug"], item["content"], reason="import", force=True)
+        return len(items)
+
+    def remove_event(self, event_id):
+        with self.transaction(write=True) as conn:
+            linked = conn.execute(
+                _JOIN
+                + """JOIN skill_evidence b ON b.skill_id=v.skill_id AND b.version=v.version
+                WHERE b.scope=? AND b.event_id=?""",
+                (self.scope, event_id),
+            ).fetchall()
+            for row in linked:
+                if row["status"] == "active":
+                    if not row["disabled_at"]:
+                        self._transition(conn, row, "disable", "user", "Evidence removed")
+                    _audit(conn, row, "invalidate", "user", "Evidence removed")
+                elif row["status"] in ("draft", "retired"):
+                    conn.execute(
+                        "UPDATE skill_versions SET status='invalid' WHERE skill_id=? AND version=?",
+                        (row["skill_id"], row["version"]),
+                    )
+                    conn.execute("UPDATE skills SET revision=revision+1 WHERE id=?", (row["skill_id"],))
+                    _audit(conn, row, "invalidate", "user", "Evidence removed")
+            conn.execute(
+                """DELETE FROM skill_jobs WHERE scope=? AND task_key IN
+                (SELECT task_key FROM skill_events WHERE scope=? AND event_id=?)""",
+                (self.scope, self.scope, event_id),
+            )
+            if not conn.execute(
+                "DELETE FROM skill_events WHERE scope=? AND event_id=?", (self.scope, event_id)
+            ).rowcount:
+                raise KeyError(event_id)
+        self.service._sync(self.scope)

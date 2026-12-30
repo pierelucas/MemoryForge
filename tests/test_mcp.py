@@ -13,6 +13,9 @@ def test_mcp_exposes_the_tools():
     assert names == {
         "memory_search",
         "context_resolve",
+        "skill_search",
+        "skill_get",
+        "skill_record_outcome",
         "memory_add",
         "memory_note",
         "memory_update",

@@ -391,6 +391,12 @@ class MemoryService:
         if not resolved:
             return empty
         counts = self.store.scope_counts(resolved)
+        with self.store.registry_transaction() as conn:
+            counts["skills"] = conn.execute("SELECT count(*) FROM skills WHERE scope=?",(resolved,)).fetchone()[0]
+            counts["events"] = conn.execute("SELECT count(*) FROM skill_events WHERE scope=?",(resolved,)).fetchone()[0]
+            counts["registered"] = resolved.startswith("workspace:") and bool(conn.execute(
+                "SELECT 1 FROM projects WHERE id=?",(resolved[10:],)).fetchone())
+            counts["configured"] = bool(conn.execute("SELECT 1 FROM skill_modes WHERE scope=?",(resolved,)).fetchone())
         try:
             from memoryforge.vault import scope_dir
 
@@ -402,7 +408,7 @@ class MemoryService:
 
     def has_scope_data(self, scope: str) -> bool:
         foot = self.scope_footprint(scope)
-        return bool(foot["memories"] or foot["dreams"] or foot["personas"] or foot["vault"])
+        return any(foot.values())
 
     def forget_scope(self, scope: str) -> int:
         """Remove a project scope and everything that belongs to it."""

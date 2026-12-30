@@ -158,6 +158,7 @@ def _stage_restore(archive_path: Path, config: Path, database: Path) -> dict:
             )
             # Restored directories may belong to another machine or checkout.
             with store.registry_transaction(write=True) as conn:
+                conn.execute("UPDATE skill_jobs SET paused=1,token=NULL,lease_until=NULL")
                 conn.execute("INSERT OR IGNORE INTO pending_paths SELECT 'root', canonical_path FROM project_roots")
                 conn.execute("INSERT OR IGNORE INTO pending_paths SELECT 'repo', common_git_dir FROM local_repos")
             store.list_dreams(None, limit=1)

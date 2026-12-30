@@ -445,6 +445,12 @@ class Store:
             self.conn.execute("BEGIN IMMEDIATE" if write else "BEGIN")
             yield self.conn
 
+    def skill_scopes(self):
+        with self._lock:
+            return [r[0] for r in self.conn.execute(
+                "SELECT scope FROM skills UNION SELECT scope FROM skill_events UNION SELECT scope FROM skill_modes"
+            )]
+
     def purge_scope(self, scope: str) -> dict[str, int]:
         """Delete every row for a scope. Returns how many rows were removed.
 
@@ -469,6 +475,17 @@ class Store:
                     "DELETE FROM personas WHERE scope = ?",
                     (scope,),
                 ).rowcount
+                for table in ("skill_jobs","skill_modes","skill_events","skills"):
+                    self.conn.execute(f"DELETE FROM {table} WHERE scope=?", (scope,))
+                if scope.startswith("workspace:"):
+                    project_id = scope[10:]
+                    self.conn.execute("""DELETE FROM pending_paths WHERE kind='root' AND path IN
+                        (SELECT canonical_path FROM project_roots WHERE project_id=?)""",(project_id,))
+                    for table in ("project_roots","repo_bindings"):
+                        self.conn.execute(f"DELETE FROM {table} WHERE project_id=?", (project_id,))
+                    self.conn.execute("DELETE FROM projects WHERE id=?",(project_id,))
+                else:
+                    self.conn.execute("DELETE FROM repo_bindings WHERE repo_scope=?",(scope,))
                 # Drop the deleted rows' tokens from the full-text index too.
                 self.conn.execute("INSERT INTO memories_fts(memories_fts) VALUES ('optimize')")
                 self.conn.commit()
@@ -480,6 +497,9 @@ class Store:
                 self.conn.commit()
                 self.conn.execute("VACUUM")
                 self.conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            except sqlite3.Error:
+                self.conn.rollback()
+                raise
             finally:
                 if secure == 1:
                     self.conn.execute("PRAGMA secure_delete = ON")

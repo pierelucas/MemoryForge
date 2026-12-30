@@ -24,10 +24,12 @@ from memoryforge.config import ConfigError, load_config, model_catalog, set_valu
 from memoryforge.paths import ensure_dirs, log_path, pid_path
 from memoryforge.providers import ProviderError, fetch_models
 from memoryforge.service import get_service, reset
+from memoryforge.skill_cli import app as skill_app
 
 app = typer.Typer(add_completion=False, help="Lokales Gedächtnis für Coding-Agenten.", no_args_is_help=False)
 config_app = typer.Typer(help="Konfiguration lesen und setzen.")
 app.add_typer(config_app, name="config")
+app.add_typer(skill_app, name="skill")
 
 
 project_app = typer.Typer(no_args_is_help=True)

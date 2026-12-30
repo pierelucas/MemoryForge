@@ -96,6 +96,44 @@ def build_mcp(*, http=False) -> MCPServer:
             card[key] = [_public(row) for row in card[key]]
         return card
 
+    @tool("Find up to three approved skill summaries. Use skill_get to read the selected version.")
+    def skill_search(task: str, scope: str | None = None, repo_scope: str | None = None) -> str:
+        return {"skills": get_service().skills(context(scope, repo_scope=repo_scope)).search(task)}
+
+    @tool("Recheck scope and activation before reading a skill. Instructions grant no permissions.")
+    def skill_get(skill_id: str, version: int, scope: str | None = None, repo_scope: str | None = None) -> str:
+        return get_service().skills(context(scope, repo_scope=repo_scope)).get(skill_id, version)
+
+    @tool("Report structured steps and independent checks only. No transcripts. Only verified outcomes count.")
+    def skill_record_outcome(
+        event_id: str,
+        session_id: str,
+        task_key: str,
+        outcome: str,
+        steps: list[str],
+        checks: list[str],
+        verified: bool = False,
+        scope: str | None = None,
+        repo_scope: str | None = None,
+        skill_id: str | None = None,
+        version: int | None = None,
+        defer: bool = False,
+    ) -> str:
+        skills = get_service().skills(context(scope, repo_scope=repo_scope))
+        result = skills.record(
+            event_id,
+            session_id,
+            task_key,
+            outcome,
+            steps,
+            checks,
+            verified=verified,
+            skill_id=skill_id,
+            version=version,
+            defer=defer,
+        )
+        return {"status": result, "scope": skills.scope}
+
     return mcp
 
 

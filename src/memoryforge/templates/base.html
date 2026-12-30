@@ -41,6 +41,7 @@
         {% endfor %}
       </nav>
       <nav class="rail-foot" aria-label="{{ t('nav.tools') }}">
+        <a class="scope" href="/skills{% if active and active not in ('global','settings') %}?scope={{ active|urlencode }}{% endif %}">{{ t('skill.title') }}</a>
         <a class="scope {% if section == 'persona' %}is-active{% endif %}"{% if section == 'persona' %} aria-current="page"{% endif %} href="/persona?scope={{ (active if active and active != 'settings' else 'global') | urlencode }}">{{ t('nav.persona') }}</a>
         <a class="scope {% if section == 'files' %}is-active{% endif %}"{% if section == 'files' %} aria-current="page"{% endif %} href="/files{% if active and active != 'settings' %}?scope={{ active | urlencode }}{% endif %}">{{ t('nav.files') }}</a>
         <a class="scope {% if active == 'settings' %}is-active{% endif %}"{% if active == 'settings' %} aria-current="page"{% endif %} href="/settings">{{ t('nav.settings') }}</a>
