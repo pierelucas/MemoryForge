@@ -106,6 +106,47 @@ _PROJECT_DDL = (
 )
 
 
+_SKILL_DDL = (
+    """CREATE TABLE skills(
+        id TEXT PRIMARY KEY NOT NULL, scope TEXT NOT NULL, slug TEXT NOT NULL,
+        active_version INTEGER, disabled_at TEXT, revision INTEGER NOT NULL DEFAULT 0,
+        UNIQUE(scope,slug), UNIQUE(scope,id),
+        FOREIGN KEY(id,active_version) REFERENCES skill_versions(skill_id,version) DEFERRABLE INITIALLY DEFERRED
+    )""",
+    """CREATE TABLE skill_versions(
+        skill_id TEXT NOT NULL, version INTEGER NOT NULL, scope TEXT NOT NULL, base_version INTEGER,
+        status TEXT NOT NULL CHECK(status IN ('draft','active','retired','rejected','invalid')),
+        title TEXT NOT NULL, description TEXT NOT NULL, triggers TEXT NOT NULL, prerequisites TEXT NOT NULL,
+        steps TEXT NOT NULL, checks TEXT NOT NULL, pitfalls TEXT NOT NULL, content_hash TEXT NOT NULL,
+        created_at TEXT NOT NULL, copied_from INTEGER,
+        PRIMARY KEY(skill_id,version), UNIQUE(scope,skill_id,version),
+        FOREIGN KEY(scope,skill_id) REFERENCES skills(scope,id) ON DELETE CASCADE
+    )""",
+    "CREATE UNIQUE INDEX one_active_skill ON skill_versions(skill_id) WHERE status='active'",
+    """CREATE TRIGGER immutable_skill BEFORE UPDATE OF skill_id,version,scope,base_version,title,description,
+       triggers,prerequisites,steps,checks,pitfalls,content_hash,created_at,copied_from ON skill_versions
+       BEGIN SELECT RAISE(ABORT,'immutable version'); END""",
+    """CREATE TABLE skill_events(
+        scope TEXT NOT NULL, event_id TEXT NOT NULL, session_id TEXT NOT NULL, task_key TEXT NOT NULL,
+        outcome TEXT NOT NULL, sanitized_summary TEXT NOT NULL, skill_id TEXT, version INTEGER, created_at TEXT NOT NULL,
+        CHECK((skill_id IS NULL) = (version IS NULL)), PRIMARY KEY(scope,event_id),
+        FOREIGN KEY(scope,skill_id,version) REFERENCES skill_versions(scope,skill_id,version) ON DELETE CASCADE
+    )""",
+    "CREATE INDEX skill_event_group ON skill_events(scope,task_key,created_at)",
+    """CREATE TABLE skill_evidence(
+        scope TEXT NOT NULL, skill_id TEXT NOT NULL, version INTEGER NOT NULL, event_id TEXT NOT NULL,
+        PRIMARY KEY(skill_id,version,event_id),
+        FOREIGN KEY(scope,skill_id,version) REFERENCES skill_versions(scope,skill_id,version) ON DELETE CASCADE,
+        FOREIGN KEY(scope,event_id) REFERENCES skill_events(scope,event_id) ON DELETE CASCADE
+    )""",
+    """CREATE TABLE skill_decisions(
+        skill_id TEXT NOT NULL, version INTEGER NOT NULL, action TEXT NOT NULL,
+        actor TEXT NOT NULL, reason TEXT NOT NULL, created_at TEXT NOT NULL,
+        FOREIGN KEY(skill_id,version) REFERENCES skill_versions(skill_id,version) ON DELETE CASCADE
+    )""",
+)
+
+
 def utc_now() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
 
@@ -167,6 +208,11 @@ class Store:
             pass
         try:
             self._migrate_projects()
+            with self.registry_transaction(write=True) as conn:
+                if not conn.execute("SELECT 1 FROM schema_migrations WHERE name='skills_v1'").fetchone():
+                    for statement in _SKILL_DDL:
+                        conn.execute(statement)
+                    conn.execute("INSERT INTO schema_migrations VALUES('skills_v1')")
             self._migrate_scopes()
         except Exception:
             self.conn.close()
