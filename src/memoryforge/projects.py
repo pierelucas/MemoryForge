@@ -113,6 +113,18 @@ class ProjectBindings:
     def __init__(self, store: Store):
         self.store = store
 
+    def active(self, project_id: str) -> bool:
+        with self.store.registry_transaction() as conn:
+            return conn.execute("SELECT 1 FROM projects WHERE id=? AND archived_at IS NULL", (project_id,)).fetchone() is not None
+
+    def by_scope(self, key: str) -> Binding:
+        with self.store.registry_transaction() as conn:
+            if key.startswith("project:local/") and not conn.execute(
+                "SELECT 1 FROM local_repos WHERE id=?", (key.split("/", 1)[1],)
+            ).fetchone():
+                raise ValueError("Unregistered local repository")
+            return _active(_binding(conn, key, root=False))
+
     def root(self, path: Path) -> Binding | None:
         directory = _directory(path)
         with self.store.registry_transaction() as conn:

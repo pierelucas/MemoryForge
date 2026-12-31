@@ -12,7 +12,7 @@ def test_persona_is_in_the_session_card_and_vault():
     service.set_persona("global", "identity", "name: Forge\nvibe: precise\nemoji: *")
     service.set_persona("global", "soul", "No filler. No invented facts.")
     service.set_persona("project:github.com/acme/app", "soul", "Follow the repo conventions.")
-    card = service.brief("project:github.com/acme/app")
+    card = service.brief("project:github.com/acme/app", include_global=True)
     assert "Forge" in card["card"]
     assert "No filler." in card["card"]
     assert "Follow the repo conventions." in card["card"]

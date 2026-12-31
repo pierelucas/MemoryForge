@@ -267,16 +267,17 @@ class Store:
         embedding: list[float] | None,
         kind: str | None = None,
         scope: str | None = None,
+        expected_scope: str | None = None,
     ) -> dict:
         current = self.get(memory_id)
         if current is None:
             raise KeyError(memory_id)
         with self._lock:
-            self.conn.execute(
+            result = self.conn.execute(
                 """
                 UPDATE memories
                 SET text = ?, embedding = ?, kind = ?, scope = ?, updated_at = ?
-                WHERE uuid = ?
+                WHERE uuid = ? AND scope = ?
                 """,
                 (
                     text,
@@ -285,9 +286,12 @@ class Store:
                     scope or current["scope"],
                     utc_now(),
                     memory_id,
+                    expected_scope or current["scope"],
                 ),
             )
             self.conn.commit()
+            if not result.rowcount:
+                raise KeyError(memory_id)
         found = self.get(memory_id)
         if found is None:
             raise KeyError(memory_id)
@@ -342,29 +346,33 @@ class Store:
             )
             self.conn.commit()
 
-    def set_pinned(self, memory_id: str, pinned: bool) -> dict:
+    def set_pinned(self, memory_id: str, pinned: bool, scope=None) -> dict:
         if self.get(memory_id) is None:
             raise KeyError(memory_id)
         with self._lock:
-            self.conn.execute(
-                "UPDATE memories SET pinned = ?, updated_at = ? WHERE uuid = ?",
-                (1 if pinned else 0, utc_now(), memory_id),
+            result = self.conn.execute(
+                "UPDATE memories SET pinned = ?, updated_at = ? WHERE uuid = ? AND (? IS NULL OR scope=?)",
+                (1 if pinned else 0, utc_now(), memory_id, scope, scope),
             )
             self.conn.commit()
+            if not result.rowcount:
+                raise KeyError(memory_id)
         found = self.get(memory_id)
         if found is None:
             raise KeyError(memory_id)
         return found
 
-    def forget(self, memory_id: str) -> None:
+    def forget(self, memory_id: str, scope=None) -> None:
         if self.get(memory_id) is None:
             raise KeyError(memory_id)
         with self._lock:
-            self.conn.execute(
-                "UPDATE memories SET forgotten = 1, pinned = 0, updated_at = ? WHERE uuid = ?",
-                (utc_now(), memory_id),
+            result = self.conn.execute(
+                "UPDATE memories SET forgotten = 1, pinned = 0, updated_at = ? WHERE uuid = ? AND (? IS NULL OR scope=?)",
+                (utc_now(), memory_id, scope, scope),
             )
             self.conn.commit()
+            if not result.rowcount:
+                raise KeyError(memory_id)
 
     def scope_counts(self, scope: str) -> dict[str, int]:
         """Every stored row for a scope, including forgotten and replaced memories."""
@@ -946,11 +954,14 @@ def fts_query(text: str) -> str | None:
     return " OR ".join(parts)
 
 
-def _active_scope(scope: str | None, include_global: bool, table: str = "") -> tuple[str, list]:
+def _active_scope(scope: str | tuple[str, ...] | None, include_global: bool, table: str = "") -> tuple[str, list]:
     prefix = f"{table}." if table else ""
     where = f"{prefix}forgotten = 0 AND {prefix}superseded_by IS NULL"
     params: list = []
-    if scope and scope not in {"", "all"}:
+    if isinstance(scope, tuple):
+        where += f" AND {prefix}scope IN ({','.join('?' for _ in scope)})"
+        params.extend(scope)
+    elif scope and scope not in {"", "all"}:
         if include_global and scope != "global":
             where += f" AND {prefix}scope IN (?, 'global')"
             params.append(scope)
