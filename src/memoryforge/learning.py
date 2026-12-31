@@ -8,6 +8,7 @@ from datetime import datetime, timedelta, timezone
 
 from memoryforge.db import utc_now
 from memoryforge.llm import LLMError
+from memoryforge.scope import ScopeError
 from memoryforge.skills import _JOIN, Skills, clean, content, slugify, validate
 
 # Auto activation requires an exact match to a local, immutable read-only recipe.
@@ -29,30 +30,44 @@ def _offset(**kwargs):
 
 
 class Learning(Skills):
-    def search(self, task):
+    def search(self, task, *, across_scopes=False):
         query = clean(task).casefold()
         scopes = [key for key in self.ctx.read_scopes if key != "global"]
+        local_count = len(scopes)
+        distances = {key: index for index, key in enumerate(scopes)}
         marks = ",".join("?" for _ in scopes)
+        condition = "s.scope != 'global'" if across_scopes else f"s.scope IN ({marks})"
         with self.transaction() as conn:
             rows = conn.execute(
                 f"""SELECT s.id,s.scope,s.slug,v.version,v.title,v.description,v.triggers
                 FROM skills s JOIN skill_versions v ON v.skill_id=s.id AND v.version=s.active_version
-                WHERE s.scope IN ({marks}) AND s.disabled_at IS NULL AND v.status='active'""",
-                scopes,
+                WHERE {condition} AND s.disabled_at IS NULL AND v.status='active'""",
+                () if across_scopes else scopes,
             ).fetchall()
         nearest = {}
         for row in rows:
-            distance = scopes.index(row["scope"])
-            if row["slug"] not in nearest or distance < nearest[row["slug"]][0]:
-                nearest[row["slug"]] = (distance, row)
+            distance = distances.get(row["scope"], local_count)
+            key = row["id"] if across_scopes else row["slug"]
+            if key not in nearest or distance < nearest[key][0]:
+                nearest[key] = (distance, row)
         hits = []
         for distance, row in nearest.values():
             triggers = [t.casefold() for t in json.loads(row["triggers"])]
             exact = query in triggers
             text = " ".join([row["slug"], row["title"], row["description"], *triggers]).casefold()
             if exact or query in text or any(t in query for t in triggers):
-                hits.append((not exact, distance, row["id"], dict(row)))
-        return [hit[-1] for hit in sorted(hits)[:3]]
+                hits.append((distance >= local_count, not exact, distance, row["id"], dict(row)))
+        results = []
+        for foreign, _, _, _, hit in sorted(hits):
+            if foreign:
+                try:
+                    self.service.context(hit["scope"])
+                except ScopeError:
+                    continue  # Archived projects and invalid bindings are unavailable.
+            results.append(hit)
+            if len(results) == 3:
+                break
+        return results
 
     def mode(self, value=None):
         with self.transaction(write=value is not None) as conn:

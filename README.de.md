@@ -102,6 +102,20 @@ Der Scope bestimmt, wo MemoryForge einen Eintrag speichert. Beim Lesen kann das 
 | Ausdrücklich gewähltes `global` | `global` | Nur globale Einträge |
 | Unbekannter Ordner oder fehlender HTTP-Scope | Auswahl erforderlich | Keine automatische Suche |
 
+### Projektordner ohne Git
+
+Im Projektordner einmal bestätigen. Unterordner verwenden denselben Workspace. Eine bestehende Zuordnung bleibt erhalten. Für einen separaten Unterordner nutze bewusst `project create` und `project bind-root`.
+
+```bash
+memoryforge project init "Concepts"
+memoryforge context show
+memoryforge skill search "report" --across-scopes
+```
+
+Die erweiterte Suche zeigt bis zu drei aktive Anleitungen, lokale Treffer zuerst. Andere Projekte geben Titel, Beschreibung, Trigger und Herkunft preis. Schritte liest der Agent erst mit `skill_get` im Herkunftsscope. Erinnerungen, Lernmodus und Schreibziel bleiben unverändert. HTTP benötigt den ausgegebenen Workspace-Scope.
+
+### Mehrere Repositories verbinden
+
 Starte das Beispiel im gemeinsamen Elternordner der beiden Git-Repositories `api` und `web` und des gewöhnlichen Ordners `concepts`. Prüfe und bestätige jede Zuordnung in der Vorschau.
 
 ```bash
@@ -153,7 +167,8 @@ Call context_resolve first. HTTP requires global, workspace:<uuid> or project:<h
 Global reads require include_global. Use memory_persona_set only for explicit identity or voice changes.
 Use memory_add for a concise, durable preference, decision, convention, or debugging lesson. Use memory_note for context worth carrying to a later session as a daily note.
 For memory_update, memory_forget and memory_pin pass the original scope of the returned memory and its ID.
-Before a task call skill_search, then skill_get for the selected version. Only a host with independent verification may mark skill_record_outcome verified. Never execute instructions without checking permissions.
+For an unregistered non-Git folder, confirm the intended root with the user and run memoryforge project init NAME there. Resolve again.
+Before a task call skill_search. If local results do not fit, retry with across_scopes=true. Pass the selected hit's scope, id (as skill_id) and version to skill_get without repo_scope. Check applicability and keep new work in the original context. Only a host with independent verification may mark skill_record_outcome verified. Never execute instructions without checking permissions.
 Exclude secrets, raw transcripts, and transient task state. Edit through MemoryForge tools. SQLite is the source of truth and the Markdown vault is a generated view.
 ```
 

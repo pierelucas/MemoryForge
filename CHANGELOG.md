@@ -9,11 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `memoryforge project init NAME` registers a non-Git folder and its descendants in one transaction.
+- Optional cross-project skill discovery in MCP (`across_scopes=true`), CLI (`--across-scopes`) and the notebook. Active results identify their source and prefer the current context.
+
 - Shared workspaces, repository bindings, folder projects and stable identities across linked worktrees.
 - Scoped skill proposals, evidence, human approvals, rollback, failure suspension and an opt-in read-only recipe.
 - CLI and notebook review, MCP outcome reporting, versioned JSON interchange and generated skill guides.
 
 ### Changed
+
+- Refreshed notebook counters, navigation and skill review controls in both themes.
 
 - HTTP clients must provide a scope. Local clients need a known repository, registered folder or explicit selection. Repository searches include their workspace. Global reads require opt-in.
 - Scope deletion includes skill history. Restored paths and pending jobs require confirmation. See the [upgrade and rollback notes](docs/PROJECT_RELEASE.md).

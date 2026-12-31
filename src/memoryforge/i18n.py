@@ -10,6 +10,12 @@ DEFAULT_LANG = "en"
 
 EN: dict[str, str] = {
     "skill.title": "Skills",
+    "skill.find": "Search active skills",
+    "skill.across": "Include other projects",
+    "skill.no_hits": "No active skills match this task.",
+    "skill.invalid_query": "Enter a short task without sensitive data.",
+    "skill.folder": "No repository? Run memoryforge project init NAME in the project folder.",
+    "skill.versions": "Versions in this scope",
     "skill.open": "Open",
     "skill.mode": "Learning mode",
     "skill.save": "Save mode",
@@ -220,6 +226,12 @@ EN: dict[str, str] = {
 
 DE: dict[str, str] = {
     "skill.title": "Skills",
+    "skill.find": "Aktive Skills suchen",
+    "skill.across": "Andere Projekte einbeziehen",
+    "skill.no_hits": "Keine aktiven Skills für diese Aufgabe gefunden.",
+    "skill.invalid_query": "Gib eine kurze Aufgabe ohne sensible Daten ein.",
+    "skill.folder": "Kein Repository? Führe memoryforge project init NAME im Projektordner aus.",
+    "skill.versions": "Versionen in diesem Scope",
     "skill.open": "Öffnen",
     "skill.mode": "Lernmodus",
     "skill.save": "Modus speichern",

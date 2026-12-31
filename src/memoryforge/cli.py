@@ -50,6 +50,18 @@ def show_context(scope: str | None = None, include_global: bool = False):
     typer.echo(json.dumps(asdict(_local(scope, include_global)), indent=2))
 
 
+@project_app.command("init")
+def project_init(name: str = typer.Argument(...), yes: bool = False):
+    path = Path.cwd().resolve()
+    if not yes:
+        typer.echo(f"{path} → {name}")
+        typer.confirm(tr("Zuordnung bestätigen?"), abort=True)
+    try:
+        typer.echo(get_service().init_folder(path, name))
+    except ValueError as exc:
+        raise typer.BadParameter(tr_message(str(exc))) from exc
+
+
 @project_app.command("create")
 def project_create(name: str):
     typer.echo(get_service().create_project(name))

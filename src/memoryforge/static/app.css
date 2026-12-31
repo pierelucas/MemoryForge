@@ -247,7 +247,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   letter-spacing: -0.03em;
   margin: 0;
 }
-.mast h1 { font-size: 1.7rem; line-height: 1.15; }
+.mast h1 { font-size: clamp(1.75rem, 4vw, 2.25rem); line-height: 1.15; }
 .sheet h2 { font-size: 1.05rem; }
 .count {
   margin: 0;
@@ -485,52 +485,63 @@ details form { display: flex; flex-direction: column; gap: 8px; margin-top: 8px;
   .search { flex-wrap: wrap; }
   .search input { padding-right: 12px; min-width: 0; width: 100%; }
 }
+.skill-tools, .stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: var(--space-3);
+}
+.skill-tools .sheet { min-width: 0; margin: 0; }
+.skill-search { margin-bottom: var(--space-4); }
+.skill-search .composer-row { align-items: center; justify-content: space-between; }
+.skill-search input[type="checkbox"] { width: auto; accent-color: var(--accent); }
+.skill-result { margin-block: var(--space-3); overflow-wrap: anywhere; }
+.skill-result h2 { font-size: 1.2rem; margin-block: var(--space-2); }
+.skill-result .pill { white-space: normal; max-width: 100%; }
 .stats {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 0 0 14px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-bottom: var(--space-4);
+  gap: var(--space-2);
 }
 .stats span {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 6px;
-  min-height: 32px;
-  padding: 4px 10px;
+  display: grid;
+  padding: var(--space-3);
   border: 1px solid var(--line);
-  border-radius: 999px;
-  color: var(--faint);
-  background: var(--card);
-  font-size: 0.84rem;
+  border-radius: var(--radius);
+  background: linear-gradient(120deg, var(--bg-glow), transparent), var(--card);
+  color: var(--muted);
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
 }
 .stats strong {
   color: var(--text);
   font-variant-numeric: tabular-nums;
-  font-size: 0.95rem;
+  font-size: 1.4rem;
+}
+@media (max-width: 32rem) {
+  .stats { grid-template-columns: 1fr; }
+  .stats span { display: flex; align-items: center; gap: 12px; padding: 4px 12px; }
 }
 .tabs {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  margin: 0 0 16px;
+  gap: 4px;
+  margin-bottom: var(--space-4);
+  border-bottom: 1px solid var(--line);
 }
 .tabs a {
   text-decoration: none;
   color: var(--muted);
-  border: 1px solid var(--line-strong);
-  border-radius: 999px;
+  border-bottom: 3px solid transparent;
   min-height: 2.75rem;
   padding: 0 12px;
   display: inline-flex;
   align-items: center;
-  background: transparent;
 }
-.tabs a:hover { color: var(--text); border-color: var(--line-strong); }
+.tabs a:hover { color: var(--text); background: var(--hover); }
 .tabs a.is-active {
-  color: var(--accent-ink);
-  background: var(--accent);
-  border-color: transparent;
-  font-weight: 600;
+  color: var(--text);
+  border-color: var(--accent);
+  font-weight: 700;
 }
 .segment {
   display: inline-flex;

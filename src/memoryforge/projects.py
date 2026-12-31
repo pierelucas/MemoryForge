@@ -9,7 +9,7 @@ import uuid
 from dataclasses import dataclass
 from pathlib import Path
 
-from memoryforge.db import Store
+from memoryforge.db import Store, utc_now
 from memoryforge.scope import normalize_remote, normalize_scope
 
 
@@ -112,6 +112,26 @@ class ProjectBindings:
 
     def __init__(self, store: Store):
         self.store = store
+
+    def init_folder(self, path: Path, name: str) -> str:
+        """Create both records atomically. Never replace or shadow an existing binding."""
+        from memoryforge.scope import ScopeError, _inside_git
+
+        directory = _directory(path)
+        if _inside_git(directory):
+            raise ScopeError("scope_conflict")
+        with self.store.registry_transaction(write=True) as conn:
+            for parent in (directory, *directory.parents):
+                key = str(parent)
+                binding = _binding(conn, key, root=True)
+                if _pending(conn, "root", key) or binding.archived:
+                    raise ScopeError("scope_conflict")
+                if binding.project_scope:
+                    return binding.project_scope
+            project_id = str(uuid.uuid4())
+            conn.execute("INSERT INTO projects(id,name,created_at) VALUES (?,?,?)", (project_id, name, utc_now()))
+            conn.execute("INSERT INTO project_roots(canonical_path,project_id) VALUES (?,?)", (str(directory), project_id))
+            return "workspace:" + project_id
 
     def active(self, project_id: str) -> bool:
         with self.store.registry_transaction() as conn:
