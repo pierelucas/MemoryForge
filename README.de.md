@@ -387,6 +387,15 @@ memoryforge serve
 
 Lies vor dem Upgrade die [Abnahme und Anleitung zur Wiederherstellung](docs/PROJECT_RELEASE.md). Bestehende Repository-Scopes behalten ihre Schlüssel. Bestätige lokale Pfade nach dem Wiederherstellen eines Backups erneut. Auch ohne API-Schlüssel kann ein Backup lokale Pfade, private Erinnerungen und Skill-Belege enthalten.
 
+Unter Linux mit einer uv-Standardinstallation zuerst den gewünschten vertrauenswürdigen Stand auschecken und die MCP-Clients schließen. Der erste Befehl zeigt die Vorschau. Der zweite installiert den lokalen Stand und aktualisiert die AGENTS.md von OpenCode. Ohne `--opencode` bleibt sie unverändert. Mit `--minimal` entfallen die Abhängigkeiten für lokale Embeddings.
+
+```bash
+./scripts/activate.sh
+./scripts/activate.sh --apply --opencode
+```
+
+Das Skript stoppt einen aktiven systemd-Benutzerdienst und startet ihn anschließend wieder. Separat gestartete Server vorher beenden. Vor dem Austausch testet das Skript Wiederherstellung und Migration in einem temporären Profil. Bewahre die private Sicherung im angezeigten Verzeichnis (standardmäßig `~/.local/state/memoryforge/upgrades`) bis zur erfolgreichen Prüfung auf. Temporäre Kopien werden beim Beenden entfernt. Bei bestehenden Anweisungen die Markierungen `<!-- memoryforge:start -->` und `<!-- memoryforge:end -->` jeweils auf einer eigenen Zeile um den MemoryForge-Abschnitt setzen. Andere Anweisungen bleiben erhalten. Danach MCP-Clients wieder öffnen.
+
 ## Änderungen
 
 Siehe [CHANGELOG.md](CHANGELOG.md) (englisch).
