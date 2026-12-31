@@ -52,7 +52,7 @@ def test_pages_roundtrip():
         assert health.json()["memories"] >= 1
 
 
-def test_project_view_includes_global_memories():
+def test_project_view_opts_into_global_memories():
     app = create_app()
     with TestClient(app) as client:
         client.post("/memories", data={"text": "Globaler Fakt.", "scope": "global"})
@@ -60,6 +60,8 @@ def test_project_view_includes_global_memories():
         page = client.get("/?scope=project:github.com/acme/demo")
         assert page.status_code == 200
         assert "Nur hier." in page.text
+        assert "Globaler Fakt." not in page.text
+        page = client.get("/?scope=project:github.com/acme/demo&include_global=1")
         assert "Globaler Fakt." in page.text
         assert "read here too" in page.text
         only_global = client.get("/?scope=global")

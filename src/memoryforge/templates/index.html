@@ -16,7 +16,7 @@
     </div>
     <div class="actions">
       <form method="post" action="/memories/{{ row.id }}/pin">
-        <input type="hidden" name="scope" value="{{ active }}">
+        <input type="hidden" name="scope" value="{{ row.scope }}">
         <button type="submit" class="ghost">{{ t('index.unpin') if row.pinned else t('index.pin') }}<span class="sr">: {{ row.text | truncate(60) }}</span></button>
       </form>
       <a href="/memories/{{ row.id }}/forget">{{ t('index.forget') }}<span class="sr">: {{ row.text | truncate(60) }}</span></a>
@@ -26,7 +26,7 @@
   <details{% if invalid %} open{% endif %}>
     <summary>{{ t('index.edit') }}<span class="sr">: {{ row.text | truncate(60) }}</span></summary>
     <form method="post" action="/memories/{{ row.id }}">
-      <input type="hidden" name="scope" value="{{ active }}">
+      <input type="hidden" name="scope" value="{{ row.scope }}">
       <textarea name="text" rows="4" required aria-label="{{ t('index.edit_text') }}"{% if invalid %} autofocus aria-invalid="true" aria-describedby="edit-error-{{ row.id }}"{% endif %}>{{ draft.text if invalid else row.text }}</textarea>
       {% if invalid %}<p id="edit-error-{{ row.id }}" class="hint is-error" role="alert">{{ draft.error }}</p>{% endif %}
       {% set edit_scope = draft.scope if invalid else row.scope %}
@@ -98,7 +98,9 @@
   <a class="{% if layer == 'dreams' %}is-active{% endif %}"{% if layer == 'dreams' %} aria-current="page"{% endif %} href="/?{% if active %}scope={{ active | urlencode }}&{% endif %}layer=dreams">{{ t('index.layer_dreams') }}</a>
 </nav>
 
-<form class="search" method="get" action="/">
+{% if sources %}<p class="hint">{{ t('index.sources') }} {{ sources | join(' · ') }}</p>{% endif %}
+{% if active and active != 'global' %}<label class="hint"><input form="memory-search" type="checkbox" name="include_global" value="1" {% if include_global %}checked{% endif %}>{{ t('index.include_global') }}</label>{% endif %}
+<form id="memory-search" class="search" method="get" action="/">
   {% if active %}<input type="hidden" name="scope" value="{{ active }}">{% endif %}
   <label class="sr" for="q">{{ t('index.search') }}</label>
   <div class="search-field">

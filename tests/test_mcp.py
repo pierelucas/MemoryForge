@@ -12,6 +12,7 @@ def test_mcp_exposes_the_tools():
     names = {tool.name for tool in tools}
     assert names == {
         "memory_search",
+        "context_resolve",
         "memory_add",
         "memory_note",
         "memory_update",
@@ -46,15 +47,46 @@ def test_mcp_http_does_not_redirect(monkeypatch):
     assert response.status_code < 500
 
 
-def test_legacy_mcp_detection_switch(scope_tree, monkeypatch):
-    from memoryforge.mcp_server import _scope_or_detect
+def test_cli_mcp_and_http_contexts(scope_tree, monkeypatch):
+    import json
 
-    _, linked, _, git = scope_tree
+    from typer.testing import CliRunner
+
+    from memoryforge.cli import app
+
+    repo, linked, docs, git = scope_tree
     git("remote", "add", "origin", "git@github.com:acme/api.git")
+    runner = CliRunner()
+    project = runner.invoke(app, ["project", "create", "Shop"]).stdout.strip()
+    shared = "workspace:" + project
+    for cmd, folder in (("bind-repo", repo), ("bind-root", docs)):
+        result = runner.invoke(app, ["project", cmd, project, str(folder), "--yes"])
+        assert result.exit_code == 0, result.exception
     monkeypatch.chdir(linked)
     monkeypatch.setenv("MEMORYFORGE_MCP_DETECT", "1")
-    assert _scope_or_detect(None) == "project:github.com/acme/api"
-    monkeypatch.setenv("MEMORYFORGE_MCP_DETECT", "0")
-    assert _scope_or_detect(None) == "global"
-    assert _scope_or_detect("*") == ""
-    assert _scope_or_detect("git@github.com:acme/web.git") == "project:github.com/acme/web"
+    expected = json.loads(runner.invoke(app, ["context", "show"]).stdout)
+    assert expected["read_scopes"] == ["project:github.com/acme/api", shared]
+    assert runner.invoke(app, ["add", "Shared policy", "--scope", shared]).exit_code == 0
+
+    async def call(server, name, args):
+        result = await server.call_tool(name, args)
+        content = result[1] if isinstance(result, tuple) else result
+        return json.loads(getattr(content, "content", content)[0].text)
+
+    async def check():
+        assert await call(build_mcp(), "context_resolve", {}) == expected
+        http = build_mcp(http=True)
+        assert (await call(http, "memory_list", {}))["error"] == "scope_required"
+        assert (await call(http, "memory_add", {"scope": str(repo), "text": "x"}))["error"] == "scope_invalid"
+        api, web = await asyncio.gather(
+            *(call(http, "memory_list", {"scope": "project:github.com/acme/" + key}) for key in ("api", "web"))
+        )
+        assert api["memories"][0]["scope"] == shared and not web["memories"]
+        args = {"scope": expected["write_scope"], "memory_id": api["memories"][0]["id"]}
+        assert (await call(http, "memory_pin", args))["error"] == "not_found"
+
+    asyncio.run(check())
+    with TestClient(create_app()) as client:
+        assert "Shared policy" in client.get("/", params={"scope": expected["write_scope"]}).text
+        assert client.get("/api/memories").json()["error"] == "scope_required"
+        assert client.post("/api/memories", json={"text": "Missing"}).status_code == 400

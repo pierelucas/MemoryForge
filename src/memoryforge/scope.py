@@ -151,6 +151,10 @@ def resolve(bindings, scope=None, *, cwd=None, repo_scope=None, include_global=F
     """Only trusted local callers supply cwd. A missing HTTP target has no fallback."""
     if isinstance(scope, Context):
         return scope
+    if (scope is not None and not isinstance(scope, str)) or (repo_scope is not None and not isinstance(repo_scope, str)):
+        raise ScopeError("scope_invalid")
+    if repo_scope is not None and not normalize_scope(repo_scope):
+        raise ScopeError("scope_invalid")
     target = normalize_scope(scope)
     if scope is not None and not target:
         raise ScopeError("scope_invalid")
