@@ -387,6 +387,15 @@ memoryforge serve
 
 Review the [release checks and rollback procedure](docs/PROJECT_RELEASE.md) before upgrading. Existing repository scopes keep their keys. Reconfirm local paths after restoring a backup. A backup can contain local paths, private memory and skill evidence even if you exclude API keys.
 
+On Linux with a default uv tool installation, check out the revision you trust and close MCP clients. Run the preview first. The second command installs this checkout and updates OpenCode's AGENTS.md. Omit `--opencode` to leave it untouched. Add `--minimal` to skip local embedding dependencies.
+
+```bash
+./scripts/activate.sh
+./scripts/activate.sh --apply --opencode
+```
+
+The helper stops and restarts an active systemd user service. Stop standalone servers yourself. It tests a restore and migration in a temporary profile before replacing the tool. Keep the private backup printed by the script (under `~/.local/state/memoryforge/upgrades` by default) until you verify the upgrade. Temporary copies are removed on exit. To adopt existing instructions, put `<!-- memoryforge:start -->` and `<!-- memoryforge:end -->` on separate lines around just the MemoryForge section. Other instructions stay intact. Reopen MCP clients afterwards.
+
 ## Changelog
 
 See [CHANGELOG.md](CHANGELOG.md).
