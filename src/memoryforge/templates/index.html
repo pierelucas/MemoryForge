@@ -14,14 +14,15 @@
       <time datetime="{{ row.updated_at }}">{{ row.when }}</time>
       {% if row.score is defined and q %}<span class="pill">{{ '%.2f'|format(row.score) }}</span>{% endif %}
     </div>
-    <div class="actions">
+    {% if active %}<div class="actions">
       <form method="post" action="/memories/{{ row.id }}/pin">
         <input type="hidden" name="scope" value="{{ row.scope }}">
         <button type="submit" class="ghost">{{ t('index.unpin') if row.pinned else t('index.pin') }}<span class="sr">: {{ row.text | truncate(60) }}</span></button>
       </form>
       <a href="/memories/{{ row.id }}/forget">{{ t('index.forget') }}<span class="sr">: {{ row.text | truncate(60) }}</span></a>
-    </div>
+    </div>{% endif %}
   </div>
+  {% if active %}
   {% set invalid = draft and draft.id == row.id %}
   <details{% if invalid %} open{% endif %}>
     <summary>{{ t('index.edit') }}<span class="sr">: {{ row.text | truncate(60) }}</span></summary>
@@ -48,6 +49,7 @@
       <button type="submit">{{ t('index.save') }}</button>
     </form>
   </details>
+  {% endif %}
 </article>
 {% endmacro %}
 {% block main %}
@@ -112,7 +114,8 @@
   {% endif %}
 </form>
 
-{% if not q %}
+{% if not active and not draft and not q %}<p><a href="/?scope=global">{{ t('index.new') }} · Global</a></p>{% endif %}
+{% if not q and (active or draft) %}
 {# While searching, the results come first; the composer would push them below the fold. #}
 <form class="composer" method="post" action="/memories">
   {% set invalid = draft and not draft.id %}

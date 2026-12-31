@@ -67,7 +67,13 @@ class Skills:
         self.service = service
         self.ctx = context
         self.scope = context.skill_scope
-        self.transaction = service.store.registry_transaction
+
+    def transaction(self, *, write=False):
+        # A long-lived host may still hold this object after a detach or archival.
+        current = self.service.context(self.ctx.write_scope, repo_scope=self.ctx.repo_scope)
+        if current.project_scope != self.ctx.project_scope:
+            raise ScopeError("scope_conflict")
+        return self.service.store.registry_transaction(write=write)
 
     def versions(self):
         with self.transaction() as conn:

@@ -33,7 +33,6 @@ EN: dict[str, str] = {
     "Öffnet die Notiz-Oberfläche im Browser.": "Open the notebook in the browser.",
     "MCP über stdio. Der Client startet das im Projektordner.": "MCP over stdio. The client starts it in the project directory.",
     "Speichert eine Erinnerung. Im Git-Repo wird der Remote zum Scope, wenn --scope fehlt.": "Store a memory. Inside a git repo the remote becomes the scope when --scope is missing.",
-    "Sucht per Bedeutung und Volltext. Ohne --scope im Repo: Projekt plus global.": "Search by meaning and full text. Without --scope inside a repo: project plus global.",
     "Listet aktive Erinnerungen.": "List active memories.",
     "Blendet eine Erinnerung aus.": "Hide a memory.",
     "Heftet eine Erinnerung an die Session-Karte.": "Pin a memory to the session card.",
@@ -228,6 +227,10 @@ def _patterns() -> list[tuple[re.Pattern[str], str]]:
 def tr_message(text: str, lang: str | None = None) -> str:
     """Translate finished German text from another module; unknown text stays."""
     chosen = normalize_lang(lang) if lang else cli_lang()
+    if text in ("scope_required","scope_invalid","scope_conflict"):
+        from memoryforge.i18n import translate
+
+        return translate(chosen, text)
     if chosen != "en" or not text:
         return text
     if text in EN:

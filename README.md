@@ -29,7 +29,7 @@ It stores short facts that should still be true next week: a preference, a decis
 
 ## Features
 
-- **One memory for every agent.** stdio and HTTP MCP with nine tools; the CLI and the notebook use the same database.
+- **One memory for every agent.** stdio and HTTP MCP with 13 tools; the CLI and the notebook use the same database.
 - **Projects** group multiple repositories and folders without Git.
 - **Local hybrid search.** Embeddings (`BAAI/bge-small-en-v1.5` via fastembed, the optional `embed` extra) plus SQLite FTS5. Weak vector-only hits are dropped, so an unrelated query returns nothing instead of everything.
 - **Session card.** `memory_brief` returns persona, directives, pinned and recent facts as one block an agent reads first.
@@ -152,17 +152,45 @@ Exclude secrets, raw transcripts, and transient task state. Edit through MemoryF
 
 | Tool | Use |
 |---|---|
+| `context_resolve` | resolve the write target and readable scopes |
+| `skill_search` | find up to three active guides |
+| `skill_get` | read an approved version |
+| `skill_record_outcome` | submit a structured outcome |
 | `memory_brief` | session start: read `card` first. Persona, directives, standing facts, recent notes |
 | `memory_persona_set` | set `identity` or `soul` for a scope. Empty text clears it |
 | `memory_search` | meaning plus full text |
 | `memory_add` | store a durable fact |
 | `memory_note` | store a daily note; dreaming may promote it later |
-| `memory_update` | replace the text of one row, or move it |
+| `memory_update` | update text in its owning scope |
 | `memory_list` | active rows |
 | `memory_pin` | pin or unpin |
 | `memory_forget` | hide a row |
 
 A client that cannot start a process uses HTTP at `http://127.0.0.1:4737/mcp` (`memoryforge connect http`) after `memoryforge serve --detach`.
+
+## Learning and reviewing skills
+
+A skill is a versioned guide. MemoryForge never executes its steps. A host must submit structured outcomes for learning. Use independent checks before setting `verified=true`. The service trusts this flag and cannot verify an external task itself. Never send raw logs, credentials or conversations.
+
+Choose the repository or a registered folder first. A local repository without an origin needs `project bind-repo`. Confirm a changed origin explicitly. Use `project unbind <repo-scope-or-folder>` to detach without removing data. Rename or archive by project ID. The CLI handles local paths. HTTP clients send only scopes. Pass `repo_scope` alongside a shared memory target for repository work. Use the owning scope for version feedback. An unknown context requires an explicit selection. Older clients that relied on global fallback should send `scope="global"` deliberately.
+
+In the intended checkout, try a human proposal and review it in **Skills** or the CLI.
+
+```bash
+memoryforge skill suggest review-report --step "Read totals" --check "Compare with source"
+memoryforge skill review
+memoryforge skill show review-report 1
+# Replace 1 1 with the displayed version and revision.
+memoryforge skill approve review-report 1 1 --reason "Checked against source"
+memoryforge skill export > guides.json
+memoryforge skill import guides.json --scope "workspace:$id"
+```
+
+- `review` is the default. Two verified successes from different sessions within 30 days produce a draft. Two consecutive verified failures in different sessions suspend that version. A human proposal can create a draft immediately.
+- `skill mode off` stops collection for that scope. `skill mode auto` only activates an exact built-in read-only recipe for a new skill. The initial catalog contains `review-status`. Free text and generated content require review.
+- Use `skill reject`, `disable` or `rollback` with the same slug, version, revision and reason arguments as approval. A rollback is a new draft. Use `skill forget-event EVENT_ID` to remove evidence and suspend dependent active guides.
+- Eligible jobs normally run when feedback arrives. For deferred work, run `skill learn`. Use `--use-model` only if the configured provider may receive the sanitized guide. A failed request stays pending. Use `skill assign TASK SLUG` to resolve ambiguous matches.
+- Skill JSON carries active guides only. Import creates drafts. ZIP includes versions, local paths and evidence even without API keys. After restore, confirm local bindings and run `skill learn --resume` in each intended scope. Scope deletion also removes skill history. Removing a workspace detaches its repositories and keeps their contents.
 
 ## Notebook
 
@@ -202,8 +230,8 @@ echo "a fact" | memoryforge add -
 memoryforge note "Checked the port today."      # daily note, no model call
 memoryforge search "package manager" [--scope global]
 memoryforge list [--scope global]
-memoryforge pin <id> [--off]
-memoryforge forget <id>
+memoryforge pin <id> [--off] [--scope global]
+memoryforge forget <id> [--scope global]
 memoryforge persona set soul "Be precise. No filler." --scope global
 
 memoryforge dream [--scope global]    # needs the model

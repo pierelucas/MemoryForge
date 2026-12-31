@@ -5,6 +5,19 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Shared workspaces, repository bindings, folder projects and stable identities across linked worktrees.
+- Scoped skill proposals, evidence, human approvals, rollback, failure suspension and an opt-in read-only recipe.
+- CLI and notebook review, MCP outcome reporting, versioned JSON interchange and generated skill guides.
+
+### Changed
+
+- HTTP clients must provide a scope. Local clients need a known repository, registered folder or explicit selection. Repository searches include their workspace. Global reads require opt-in.
+- Scope deletion includes skill history. Restored paths and pending jobs require confirmation. See the [upgrade and rollback notes](docs/PROJECT_RELEASE.md).
+
 ## [0.6.0] - 2026-12-09
 
 ### Added

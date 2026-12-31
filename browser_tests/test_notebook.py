@@ -48,6 +48,24 @@ def notebook(tmp_path):
                 pytest.fail("Notebook did not become ready")
             response = httpx.post(f"{url}/api/memories", json={"scope": SCOPE, "text": NOTE})
             response.raise_for_status()
+            subprocess.run(
+                [
+                    sys.executable,
+                    "-m",
+                    "memoryforge",
+                    "skill",
+                    "suggest",
+                    "report",
+                    "--scope",
+                    SCOPE,
+                    "--step",
+                    "Read totals",
+                    "--check",
+                    "Check amounts",
+                ],
+                env=env,
+                check=True,
+            )
             yield url
         finally:
             server.terminate()
@@ -82,13 +100,16 @@ def test_layout_and_accessibility(chromium, notebook, width, theme, language):
             "files": f"/files?{query}",
             "settings": "/settings",
             "confirm": f"/scopes/forget?{query}",
+            "skills": f"/skills?{query}&slug=report&version=1",
         }
         for name, path in routes.items():
             assert page.goto(notebook + path).ok
             expect(page.locator("html")).to_have_attribute("lang", language)
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), name
             assert page.evaluate("getComputedStyle(document.documentElement).colorScheme") == theme
-            if name == "confirm":
+            if name == "skills":
+                expect(page.locator("h2[autofocus]")).to_be_focused()
+            elif name == "confirm":
                 expect(page.locator("h1")).to_be_focused()
             else:
                 page.keyboard.press("Tab")
@@ -102,7 +123,10 @@ def test_layout_and_accessibility(chromium, notebook, width, theme, language):
                     "async tags => (await axe.run({runOnly: {type: 'tag', values: tags}})).violations",
                     AXE_TAGS,
                 )
-                assert not violations, (name, [(item["id"], [n["target"] for n in item["nodes"]]) for item in violations])
+                assert not violations, (
+                    name,
+                    [(item["id"], [n["target"] for n in item["nodes"]]) for item in violations],
+                )
             output = os.getenv("MEMORYFORGE_SCREENSHOTS")
             if output and name in {"notebook", "search", "settings"}:
                 page.evaluate("window.scrollTo(0, 0)")
@@ -204,9 +228,13 @@ def test_cli_mcp_and_notebook_share_scopes(notebook, tmp_path):
     )
 
     async def check_tools():
-        async with stdio_client(
-            StdioServerParameters(command=sys.executable, args=["-m", "memoryforge", "mcp"], env=env)
-        ) as (read, write), ClientSession(read, write) as session:
+        async with (
+            stdio_client(StdioServerParameters(command=sys.executable, args=["-m", "memoryforge", "mcp"], env=env)) as (
+                read,
+                write,
+            ),
+            ClientSession(read, write) as session,
+        ):
             await session.initialize()
             result = await session.call_tool("memory_list", {"scope": SCOPE})
             assert not result.is_error and NOTE in result.content[0].text
@@ -224,3 +252,19 @@ def test_cli_mcp_and_notebook_share_scopes(notebook, tmp_path):
     response = httpx.get(f"{notebook}/", params={"scope": SCOPE, "include_global": "1"})
     response.raise_for_status()
     assert NOTE in response.text and "A global synthetic preference." in response.text
+
+
+@pytest.mark.parametrize("language,button", [("de", "Freigeben"), ("en", "Approve")])
+def test_review_without_javascript(chromium, notebook, language, button):
+    context = chromium.new_context(java_script_enabled=False, viewport={"width": 320, "height": 820})
+    try:
+        page = context.new_page()
+        page.set_default_timeout(5000)
+        context.request.post(f"{notebook}/settings", form={"lang": language})
+        query = urlencode({"scope": SCOPE, "slug": "report", "version": 1})
+        page.goto(f"{notebook}/skills?{query}")
+        page.locator("input[name=reason]").fill("Verified")
+        page.get_by_role("button", name=button, exact=True).click()
+        expect(page.locator("article .hint")).to_contain_text("Aktiv" if language == "de" else "Active")
+    finally:
+        context.close()

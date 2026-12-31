@@ -45,7 +45,7 @@ Ziel ist WCAG 2.2 AA. Für normalen Text gelten mindestens 4,5:1 Kontrast, für 
 
 Einzelnes Vergessen blendet einen Eintrag aus. Projekt entfernen und Global zurücksetzen betreffen jeweils den ausdrücklich benannten Scope und seine Daten. JSON-Export und vollständiges ZIP erhalten getrennte Beschreibungen. Ein ZIP ohne Konfigurationsschlüssel enthält weiterhin die Datenbank. Die Oberfläche stellt den Download mit API-Schlüssel als bewusste Auswahl dar.
 
-## Geplant · Projektkontext und Skills
+## Projektkontext und Skills
 
 - Zeige über Suche und Schreibformular den wirksamen Kontext als Text, etwa „Shop → api“ oder „Shop · ohne Git“. Bei Namensgleichheit ergänze Host und Besitzer oder eine kurze Projekt-ID. „Global“ bleibt eine eigene, bewusst wählbare Option.
 - Zeige beim Wechsel die eingeschlossenen Quellen an. Markiere jeden Treffer mit seinem Ursprung. Verwirf bei einem Wechsel keine Entwürfe. Binde den Entwurf an das ursprüngliche Ziel und lasse eine Übertragung ausdrücklich bestätigen.

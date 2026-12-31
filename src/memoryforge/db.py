@@ -32,6 +32,8 @@ CREATE TABLE IF NOT EXISTS memories (
     updated_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_memories_scope ON memories(scope);
+CREATE INDEX IF NOT EXISTS idx_live_scope ON memories(scope)
+    WHERE forgotten=0 AND superseded_by IS NULL;
 CREATE INDEX IF NOT EXISTS idx_memories_active ON memories(forgotten, superseded_by);
 
 CREATE VIRTUAL TABLE IF NOT EXISTS memories_fts USING fts5(
@@ -167,6 +169,10 @@ def unpack_vec(blob: bytes | None) -> list[float] | None:
 def cosine(left: list[float], right: list[float]) -> float:
     if len(left) != len(right) or not left:
         return 0.0
+    if hasattr(math, "sumprod"):
+        # Python 3.12+ accumulates products in C, avoiding a Python loop per candidate.
+        norm = math.sqrt(math.sumprod(left,left) * math.sumprod(right,right))
+        return math.sumprod(left,right) / norm if norm else 0.0
     dot = 0.0
     left_norm = 0.0
     right_norm = 0.0
@@ -737,8 +743,10 @@ class Store:
     def vectors_for(self, scope: str | None, include_global: bool) -> list[tuple[str, list[float]]]:
         where, params = _active_scope(scope, include_global)
         with self._lock:
+            # With many live rows SQLite otherwise tends to scan all active scopes.
+            index = "INDEXED BY idx_live_scope" if scope else ""
             rows = self.conn.execute(
-                f"SELECT uuid, embedding FROM memories WHERE {where} AND embedding IS NOT NULL",
+                f"SELECT uuid, embedding FROM memories {index} WHERE {where} AND embedding IS NOT NULL",
                 params,
             ).fetchall()
         found: list[tuple[str, list[float]]] = []

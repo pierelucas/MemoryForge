@@ -158,7 +158,8 @@ def resolve(bindings, scope=None, *, cwd=None, repo_scope=None, include_global=F
     target = normalize_scope(scope)
     if scope is not None and not target:
         raise ScopeError("scope_invalid")
-    if target and scope.strip().lower().startswith(("project:/", "project:\\")):
+    if any(re.match(r"^project:\s*(?:[/\\]|[a-z]:)", value.strip(), re.I)
+           for value in (scope, repo_scope) if value):
         raise ScopeError("scope_invalid")
     repo = normalize_scope(repo_scope) or None
     project = None

@@ -13,6 +13,7 @@
   </div>
 </article>
 <form method="post" action="/memories/{{ memory.id }}/forget" class="composer-row confirm-row">
+  <input type="hidden" name="scope" value="{{ memory.scope }}">
   <button type="submit" class="danger">{{ t('forget.action') }}</button>
   <a class="ghost-link" href="/?scope={{ memory.scope | urlencode }}#memory-{{ memory.id }}">{{ t('forget.cancel') }}</a>
 </form>
