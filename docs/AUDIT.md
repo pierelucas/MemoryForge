@@ -8,6 +8,8 @@ Gezieltes Review auf Basis von `4feb75c`. Geprüft wurden Registry, Kontextaufl�
 - **Suche.** Die bisherige Suche reduzierte Treffer nach Slug und kannte nur den eigenen Lesekontext. Die optionale Erweiterung unterscheidet IDs, prüft fremde Scopes vor der Ausgabe und liefert nur aktive Zusammenfassungen. Der Versionsabruf prüft die Aktivierung erneut. Der Schreibkontext wird nicht erweitert.
 - **Vertrauensgrenze.** Ein angeschlossener Agent kann die erweiterte Suche selbst anfordern und einen bekannten Scope explizit auswählen. Scopes sind keine Benutzerberechtigungen. Keine vertraulichen Projektinhalte in Titel, Beschreibungen oder Trigger übernehmen. Die erweiterte Suche durchsucht aktive Zusammenfassungen linear. Bei großen Beständen bleibt die Laufzeit zu messen.
 
+- **Autonomes Lernen.** Der bisherige Automatikmodus aktiviert nur fest hinterlegte Vorlagen. Der zusätzliche Modus `autonomous` akzeptiert ausdrücklich Eigenberichte. Sitzungs-IDs und Verifikationsangaben stammen vom Client. Zwei Sitzungen belegen daher keine unabhängige Prüfung. Für nicht vertrauenswürdige Clients den Standard `review` beibehalten. Die Migration übernimmt vorhandene Modi ohne automatische Aktivierung.
+
 ## Historischer Gesamtaudit
 
 Geprüft am 9. Dezember 2026 auf Basis von Commit `d89613d`, MemoryForge 0.5.0. Der Review umfasst CLI, MCP, Web, Service, SQLite, Vault, Sicherung und Wiederherstellung sowie Test- und Release-Setup.

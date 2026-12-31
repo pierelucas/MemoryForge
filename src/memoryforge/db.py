@@ -221,6 +221,13 @@ class Store:
                     conn.execute("INSERT INTO schema_migrations VALUES('skills_v1')")
                 conn.execute("""CREATE TABLE IF NOT EXISTS skill_modes(
                     scope TEXT PRIMARY KEY, mode TEXT NOT NULL CHECK(mode IN ('off','review','auto')))""")
+                if not conn.execute("SELECT 1 FROM schema_migrations WHERE name='autonomous_skills_v1'").fetchone():
+                    conn.execute("ALTER TABLE skill_modes RENAME TO old_skill_modes")
+                    conn.execute("""CREATE TABLE skill_modes(
+                        scope TEXT PRIMARY KEY, mode TEXT NOT NULL CHECK(mode IN ('off','review','auto','autonomous')))""")
+                    conn.execute("INSERT INTO skill_modes SELECT scope,mode FROM old_skill_modes")
+                    conn.execute("DROP TABLE old_skill_modes")
+                    conn.execute("INSERT INTO schema_migrations VALUES('autonomous_skills_v1')")
                 conn.execute("""CREATE TABLE IF NOT EXISTS skill_jobs(
                     scope TEXT NOT NULL, task_key TEXT NOT NULL, token TEXT, lease_until TEXT,
                     paused INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(scope,task_key))""")

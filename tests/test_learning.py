@@ -100,3 +100,37 @@ def test_expiry_duplicate_and_rejection():
     s.decide("build-report", 1, 1, "reject", reason="Not useful")
     assert record(s, 4) == "duplicate"
     assert s.learn() == {}
+
+
+def test_autonomous_reports_update_evaluate_and_suspend():
+    skills = get_service().skills(API)
+    skills.mode("autonomous")
+    assert record(skills, 1, verified=False) == "recorded"
+    assert record(skills, 2, verified=False, session_id="1") == "recorded"
+    assert record(skills, 3, verified=False) == "active"
+    hit = skills.search("build-report")[0]
+    args = dict(skill_id=hit["id"], version=1, verified=False, steps=["Read and compare both reports"])
+    assert record(skills, 4, **args) == "recorded"
+    assert skills.get(hit["id"], 1)["evaluation"] == {"agent_success": 1}
+    assert record(skills, 5, **args) == "active"
+    assert skills.get(hit["id"], 2)["steps"] == args["steps"]
+    assert record(skills, 6, **args) == "historical"
+    args.update(version=2, outcome="failure")
+    assert record(skills, 7, **args) == "recorded"
+    assert record(skills, 8, **args) == "review_required"
+    assert not skills.search("build-report")
+    args.update(outcome="success", steps=["Try a different report"])
+    record(skills, 9, **args)
+    assert record(skills, 10, **args) == "draft"
+    assert not skills.search("build-report")
+
+
+def test_autonomous_conflicts_and_mode_isolation():
+    skills = get_service().skills(API)
+    skills.mode("autonomous")
+    record(skills, 1, verified=False)
+    assert record(skills, 2, verified=False, steps=["Different"]) == "draft"
+    skills.mode("review")
+    assert record(skills, 3, verified=False) == "unverified"
+    assert record(skills, 4) == "recorded"
+    assert not skills.search("build-report")

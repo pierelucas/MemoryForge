@@ -549,7 +549,7 @@ def create_app() -> FastAPI:
 
     @app.post("/skills/mode")
     def skill_mode(scope: str = Form(...), mode: str = Form(...)):
-        if mode not in ("review", "auto", "off"):
+        if mode not in ("review", "auto", "autonomous", "off"):
             raise HTTPException(status_code=422)
         get_service().skills(scope).mode(mode)
         return _redirect("/skills?scope=" + quote(scope))

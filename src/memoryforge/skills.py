@@ -206,7 +206,12 @@ class Skills:
             ).fetchone()
             if not row or row["scope"] not in self.ctx.read_scopes or row["scope"] == "global":
                 raise ScopeError("scope_invalid")
-            return {**dict(row), **content(row)}
+            counts = dict(conn.execute(
+                """SELECT outcome, count(DISTINCT session_id) FROM skill_events
+                WHERE skill_id=? AND version=? AND session_id!='' AND outcome!='hint' GROUP BY outcome""",
+                (skill_id, version),
+            ))
+            return {**dict(row), **content(row), "evaluation": counts}
 
     def export(self):
         return {

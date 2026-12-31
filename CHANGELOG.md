@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Per-scope `autonomous` learning with versioned updates from matching session reports, failure suspension and per-version evaluation counts. Existing modes are preserved.
+
 - `memoryforge project init NAME` registers a non-Git folder and its descendants in one transaction.
 - Optional cross-project skill discovery in MCP (`across_scopes=true`), CLI (`--across-scopes`) and the notebook. Active results identify their source and prefer the current context.
 

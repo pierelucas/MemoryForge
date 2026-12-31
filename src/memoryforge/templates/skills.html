@@ -17,7 +17,7 @@
 <form class="sheet" method="post" action="/skills/mode">
 <input type="hidden" name="scope" value="{{ active }}">
 <label>{{ t('skill.mode') }} <select name="mode">
-{% for value in ('off','review','auto') %}
+{% for value in ('off','review','auto','autonomous') %}
 <option value="{{ value }}" {% if mode == value %}selected{% endif %}>{{ t('skill.' ~ value) }}</option>
 {% endfor %}</select></label>
 <button type="submit">{{ t('skill.save') }}</button></form>

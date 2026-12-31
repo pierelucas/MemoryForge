@@ -121,7 +121,7 @@ def build_mcp(*, http=False) -> MCPServer:
     def skill_get(skill_id: str, version: int, scope: str | None = None, repo_scope: str | None = None) -> str:
         return get_service().skills(context(scope, repo_scope=repo_scope)).get(skill_id, version)
 
-    @tool("Report structured steps and independent checks only. No transcripts. Only verified outcomes count.")
+    @tool("Report steps and checks after each task. Autonomous mode accepts agent reports. Only independent hosts set verified.")
     def skill_record_outcome(
         event_id: str,
         session_id: str,

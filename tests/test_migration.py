@@ -121,3 +121,19 @@ def test_060_database_and_backup_preserve_scope_history(tmp_path):
         database = archive.extract("memory.db", tmp_path / "isolated")
     with closing(sqlite3.connect(database)) as conn:
         assert snapshot(conn) == baseline
+
+
+def test_existing_skill_modes_survive_migration():
+    from memoryforge.service import reset
+
+    store = get_service().store
+    with store.registry_transaction(write=True) as conn:
+        conn.execute("DELETE FROM schema_migrations WHERE name='autonomous_skills_v1'")
+        conn.execute("DROP TABLE skill_modes")
+        conn.execute("""CREATE TABLE skill_modes(
+            scope TEXT PRIMARY KEY, mode TEXT NOT NULL CHECK(mode IN ('off','review','auto')))""")
+        conn.execute("INSERT INTO skill_modes VALUES (?, 'auto')", (NEW,))
+    reset()
+    skills = get_service().skills(NEW)
+    assert skills.mode() == "auto"
+    assert skills.mode("autonomous") == "autonomous"
