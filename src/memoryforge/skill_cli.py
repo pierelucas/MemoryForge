@@ -17,6 +17,11 @@ def _skills(scope):
     return service.skills(service.context(scope, cwd=Path.cwd()))
 
 
+@app.command()
+def search(task: str, scope: str | None = None, across_scopes: bool = False):
+    _print(_skills(scope).search(task, across_scopes=across_scopes))
+
+
 def _print(value):
     typer.echo(json.dumps(value, ensure_ascii=False, indent=2))
 

@@ -503,19 +503,28 @@ def create_app() -> FastAPI:
         return _redirect(_home(scope or row["scope"]))
 
     @app.get("/skills", response_class=HTMLResponse)
-    def skill_page(request: Request, scope: str = "", slug: str = "", version: int = 0):
+    def skill_page(
+        request: Request, scope: str = "", slug: str = "", version: int = 0, q: str = "", across: bool = False
+    ):
         skills = get_service().skills(scope) if scope else None
         try:
             detail = skills.show(slug, version) if skills and slug else None
         except KeyError as exc:
             raise HTTPException(status_code=404) from exc
+        hits = []
+        invalid = False
+        if skills and q:
+            try:
+                hits = skills.search(q, across_scopes=across)
+            except ValueError:
+                invalid = True
         return templates.TemplateResponse(
             request,
             "skills.html",
             _page(
                 request,
                 active=scope,
-                section="skills",
+                section="skills", q=q, across=across, hits=hits, invalid=invalid,
                 versions=skills.versions() if skills else [],
                 detail=detail,
                 mode=skills.mode() if skills else None,
@@ -540,7 +549,7 @@ def create_app() -> FastAPI:
 
     @app.post("/skills/mode")
     def skill_mode(scope: str = Form(...), mode: str = Form(...)):
-        if mode not in ("review", "auto", "off"):
+        if mode not in ("review", "auto", "autonomous", "off"):
             raise HTTPException(status_code=422)
         get_service().skills(scope).mode(mode)
         return _redirect("/skills?scope=" + quote(scope))

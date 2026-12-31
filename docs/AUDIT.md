@@ -1,5 +1,17 @@
 # Projektaudit
 
+## 31. Dezember 2026 · Projektordner und Skills
+
+Gezieltes Review auf Basis von `4feb75c`. Geprüft wurden Registry, Kontextauflösung, Skill-Suche, Abruf und Notebook. Der ältere Gesamtaudit folgt unten.
+
+- **Ordner ohne Git.** Eine Root-Bindung war bereits möglich. Zwischen Projektanlage und Zuordnung konnte ein ungebundenes Projekt zurückbleiben. Der neue Einrichtungsbefehl schreibt beide Datensätze in einer Transaktion und verwendet bestehende Zuordnungen erneut. Archivierte und nach Restore unbestätigte Wurzeln bleiben gesperrt.
+- **Suche.** Die bisherige Suche reduzierte Treffer nach Slug und kannte nur den eigenen Lesekontext. Die optionale Erweiterung unterscheidet IDs, prüft fremde Scopes vor der Ausgabe und liefert nur aktive Zusammenfassungen. Der Versionsabruf prüft die Aktivierung erneut. Der Schreibkontext wird nicht erweitert.
+- **Vertrauensgrenze.** Ein angeschlossener Agent kann die erweiterte Suche selbst anfordern und einen bekannten Scope explizit auswählen. Scopes sind keine Benutzerberechtigungen. Keine vertraulichen Projektinhalte in Titel, Beschreibungen oder Trigger übernehmen. Die erweiterte Suche durchsucht aktive Zusammenfassungen linear. Bei großen Beständen bleibt die Laufzeit zu messen.
+
+- **Autonomes Lernen.** Der bisherige Automatikmodus aktiviert nur fest hinterlegte Vorlagen. Der zusätzliche Modus `autonomous` akzeptiert ausdrücklich Eigenberichte. Sitzungs-IDs und Verifikationsangaben stammen vom Client. Zwei Sitzungen belegen daher keine unabhängige Prüfung. Für nicht vertrauenswürdige Clients den Standard `review` beibehalten. Die Migration übernimmt vorhandene Modi ohne automatische Aktivierung.
+
+## Historischer Gesamtaudit
+
 Geprüft am 9. Dezember 2026 auf Basis von Commit `d89613d`, MemoryForge 0.5.0. Der Review umfasst CLI, MCP, Web, Service, SQLite, Vault, Sicherung und Wiederherstellung sowie Test- und Release-Setup.
 
 ## Befunde zum Auditstand

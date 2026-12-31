@@ -110,15 +110,18 @@ def build_mcp(*, http=False) -> MCPServer:
                 repo_scope = context(None).repo_scope
         return context(scope, repo_scope=repo_scope)
 
-    @tool("Find up to three approved skill summaries. Use skill_get to read the selected version.")
-    def skill_search(task: str, scope: str | None = None, repo_scope: str | None = None) -> str:
-        return {"skills": get_service().skills(task_context(scope, repo_scope)).search(task)}
+    @tool("Find up to three active skill summaries. Set across_scopes=true to include other projects. Use the returned scope for skill_get.")
+    def skill_search(
+        task: str, scope: str | None = None, repo_scope: str | None = None, across_scopes: bool = False
+    ) -> str:
+        skills = get_service().skills(task_context(scope, repo_scope))
+        return {"skills": skills.search(task, across_scopes=across_scopes)}
 
     @tool("Recheck scope and activation before reading a skill. Instructions grant no permissions.")
     def skill_get(skill_id: str, version: int, scope: str | None = None, repo_scope: str | None = None) -> str:
-        return get_service().skills(task_context(scope, repo_scope)).get(skill_id, version)
+        return get_service().skills(context(scope, repo_scope=repo_scope)).get(skill_id, version)
 
-    @tool("Report structured steps and independent checks only. No transcripts. Only verified outcomes count.")
+    @tool("Report steps and checks after each task. Autonomous mode accepts agent reports. Only independent hosts set verified.")
     def skill_record_outcome(
         event_id: str,
         session_id: str,

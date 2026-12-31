@@ -3,6 +3,8 @@
 {% block main %}
 <header class="mast"><h1 tabindex="-1" {% if not detail %}autofocus{% endif %}>{{ t('skill.title') }}</h1>
 <p class="hint">{{ active or t('scope_required') }}</p></header>
+{% if not active %}<p class="hint">{{ t('skill.folder') }}</p>{% endif %}
+<div class="skill-tools">
 <form class="sheet" method="get" action="/skills">
 <label>{{ t('index.scope') }}
 <select name="scope" required>
@@ -15,10 +17,31 @@
 <form class="sheet" method="post" action="/skills/mode">
 <input type="hidden" name="scope" value="{{ active }}">
 <label>{{ t('skill.mode') }} <select name="mode">
-{% for value in ('off','review','auto') %}
+{% for value in ('off','review','auto','autonomous') %}
 <option value="{{ value }}" {% if mode == value %}selected{% endif %}>{{ t('skill.' ~ value) }}</option>
 {% endfor %}</select></label>
 <button type="submit">{{ t('skill.save') }}</button></form>
+{% endif %}
+</div>
+{% if active %}
+<form class="sheet skill-search" action="/skills" method="get" role="search">
+<input type="hidden" name="scope" value="{{ active }}">
+<label>{{ t('skill.find') }}<input type="search" name="q" required maxlength="500" value="{{ q if not invalid else '' }}"{% if invalid %} aria-invalid="true" aria-describedby="skill-error"{% endif %}></label>
+{% if invalid %}<p class="hint is-error" role="alert" id="skill-error">{{ t('skill.invalid_query') }}</p>{% endif %}
+<div class="composer-row">
+<label><input type="checkbox" name="across" value="true"{% if across %} checked{% endif %}> {{ t('skill.across') }}</label>
+<button type="submit">{{ t('skill.find') }}</button>
+</div>
+</form>
+{% if q and not invalid %}
+{% for hit in hits %}
+<article class="card skill-result">
+<span class="pill is-accent">{{ hit.scope }}</span>
+<h2><a href="/skills?scope={{ hit.scope|urlencode }}&amp;slug={{ hit.slug|urlencode }}&amp;version={{ hit.version }}">{{ hit.title }} · v{{ hit.version }}</a></h2>
+<p class="hint">{{ hit.description }}</p>
+</article>
+{% else %}<p class="hint">{{ t('skill.no_hits') }}</p>{% endfor %}
+{% endif %}
 {% if detail %}
 <article class="card">
 <h2 class="body" tabindex="-1" autofocus>{{ detail.title }} · v{{ detail.version }}</h2>
@@ -43,9 +66,10 @@
 </form>{% endif %}
 </article>
 {% endif %}
+<h2>{{ t('skill.versions') }}</h2>
 {% for row in versions %}
-<article class="card"><a class="body" href="/skills?scope={{ active|urlencode }}&amp;slug={{ row.slug|urlencode }}&amp;version={{ row.version }}">{{ row.title }} · v{{ row.version }}</a>
-<p class="hint">{{ t('skill.disabled') if row.disabled_at and row.status == 'active' else t('skill.' ~ row.status) }} · {{ row.triggers }}</p></article>
+<article class="card skill-result"><a class="body" href="/skills?scope={{ active|urlencode }}&amp;slug={{ row.slug|urlencode }}&amp;version={{ row.version }}">{{ row.title }} · v{{ row.version }}</a>
+<p class="hint"><span class="pill">{{ t('skill.disabled') if row.disabled_at and row.status == 'active' else t('skill.' ~ row.status) }}</span> {{ row.triggers }}</p></article>
 {% else %}<p class="hint">{{ t('skill.empty') }}</p>{% endfor %}
 {% endif %}
 {% endblock %}

@@ -8,6 +8,7 @@ from datetime import datetime, timedelta, timezone
 
 from memoryforge.db import utc_now
 from memoryforge.llm import LLMError
+from memoryforge.scope import ScopeError
 from memoryforge.skills import _JOIN, Skills, clean, content, slugify, validate
 
 # Auto activation requires an exact match to a local, immutable read-only recipe.
@@ -29,41 +30,54 @@ def _offset(**kwargs):
 
 
 class Learning(Skills):
-    def search(self, task):
+    def search(self, task, *, across_scopes=False):
         query = clean(task).casefold()
         scopes = [key for key in self.ctx.read_scopes if key != "global"]
+        local_count = len(scopes)
+        distances = {key: index for index, key in enumerate(scopes)}
         marks = ",".join("?" for _ in scopes)
+        condition = "s.scope != 'global'" if across_scopes else f"s.scope IN ({marks})"
         with self.transaction() as conn:
             rows = conn.execute(
                 f"""SELECT s.id,s.scope,s.slug,v.version,v.title,v.description,v.triggers
                 FROM skills s JOIN skill_versions v ON v.skill_id=s.id AND v.version=s.active_version
-                WHERE s.scope IN ({marks}) AND s.disabled_at IS NULL AND v.status='active'""",
-                scopes,
+                WHERE {condition} AND s.disabled_at IS NULL AND v.status='active'""",
+                () if across_scopes else scopes,
             ).fetchall()
         nearest = {}
         for row in rows:
-            distance = scopes.index(row["scope"])
-            if row["slug"] not in nearest or distance < nearest[row["slug"]][0]:
-                nearest[row["slug"]] = (distance, row)
+            distance = distances.get(row["scope"], local_count)
+            key = row["id"] if across_scopes else row["slug"]
+            if key not in nearest or distance < nearest[key][0]:
+                nearest[key] = (distance, row)
         hits = []
         for distance, row in nearest.values():
             triggers = [t.casefold() for t in json.loads(row["triggers"])]
             exact = query in triggers
             text = " ".join([row["slug"], row["title"], row["description"], *triggers]).casefold()
             if exact or query in text or any(t in query for t in triggers):
-                hits.append((not exact, distance, row["id"], dict(row)))
-        return [hit[-1] for hit in sorted(hits)[:3]]
+                hits.append((distance >= local_count, not exact, distance, row["id"], dict(row)))
+        results = []
+        for foreign, _, _, _, hit in sorted(hits):
+            if foreign:
+                try:
+                    self.service.context(hit["scope"])
+                except ScopeError:
+                    continue  # Archived projects and invalid bindings are unavailable.
+            results.append(hit)
+            if len(results) == 3:
+                break
+        return results
 
     def mode(self, value=None):
         with self.transaction(write=value is not None) as conn:
             if value is not None:
-                if value not in ("off", "review", "auto"):
+                if value not in ("off", "review", "auto", "autonomous"):
                     raise ValueError("Invalid mode")
                 conn.execute("INSERT OR REPLACE INTO skill_modes VALUES (?,?)", (self.scope, value))
                 if value == "off":
                     conn.execute("DELETE FROM skill_jobs WHERE scope=?", (self.scope,))
-            row = conn.execute("SELECT mode FROM skill_modes WHERE scope=?", (self.scope,)).fetchone()
-            return row[0] if row else "review"
+            return self._mode(conn)
 
     def record(
         self,
@@ -80,9 +94,11 @@ class Learning(Skills):
         hint=False,
         defer=False,
     ):
-        if self.mode() == "off":
+        mode = self.mode()
+        if mode == "off":
             return "off"
-        if verified is not True and not hint:
+        reported = verified is not True and not hint
+        if reported and mode != "autonomous":
             return "unverified"
         if outcome not in ("success", "failure") or (skill_id is None) != (version is None):
             raise ValueError("Invalid feedback")
@@ -97,8 +113,12 @@ class Learning(Skills):
         self.compact()
         disabled = False
         with self.transaction(write=True) as conn:
-            if conn.execute("SELECT 1 FROM skill_modes WHERE scope=? AND mode='off'", (self.scope,)).fetchone():
+            current = self._mode(conn)
+            if current == "off":
                 return "off"
+            if reported and current != "autonomous":
+                return "unverified"
+            stored = "agent_" + outcome if reported else outcome
             row = None
             if skill_id is not None:
                 row = conn.execute(
@@ -110,22 +130,25 @@ class Learning(Skills):
             inserted = conn.execute(
                 """INSERT INTO skill_events VALUES(?,?,?,?,?,?,?,?,?)
                 ON CONFLICT(scope,event_id) DO NOTHING""",
-                (self.scope, event_id, session_id, key, outcome, summary, skill_id, version, utc_now()),
+                (self.scope, event_id, session_id, key, stored, summary, skill_id, version, utc_now()),
             )
             if not inserted.rowcount:
                 return "duplicate"
             if row and row["active_version"] != version:
                 return "historical"
             if outcome == "failure":
+                if current == "autonomous":
+                    conn.execute("DELETE FROM skill_jobs WHERE scope=? AND task_key=?", (self.scope, key))
                 if row and not row["disabled_at"]:
                     last = conn.execute(
                         """SELECT session_id,outcome FROM skill_events
-                        WHERE skill_id=? AND version=? AND outcome!='hint' ORDER BY rowid DESC LIMIT 2""",
-                        (skill_id, version),
+                        WHERE skill_id=? AND version=? AND outcome!='hint'
+                        AND (? OR outcome IN ('success','failure')) ORDER BY rowid DESC LIMIT 2""",
+                        (skill_id, version, current == "autonomous"),
                     ).fetchall()
-                    if len({r[0] for r in last if r[1] == "failure"}) == 2:
+                    if len({r[0] for r in last if r[1] in ("failure", "agent_failure")}) == 2:
                         self._transition(
-                            conn, row, "disable", "feedback", "Review required after two verified failures"
+                            conn, row, "disable", "feedback", "Review required after two failures in separate sessions"
                         )
                         disabled = True
             elif hint or self._samples(conn, key):
@@ -143,19 +166,30 @@ class Learning(Skills):
             return "recorded"
         return self._run(key)
 
+    def _mode(self, conn):
+        row = conn.execute("SELECT mode FROM skill_modes WHERE scope=?", (self.scope,)).fetchone()
+        return row[0] if row else "review"
+
     def _samples(self, conn, key):
+        autonomous = self._mode(conn) == "autonomous"
         rows = conn.execute(
-            """SELECT event_id,session_id,outcome,sanitized_summary FROM skill_events
-             WHERE scope=? AND task_key=? AND outcome IN ('success','hint') AND created_at>=?
+            """SELECT event_id,session_id,outcome,sanitized_summary,skill_id,version FROM skill_events
+             WHERE scope=? AND task_key=? AND (? OR outcome IN ('success','hint')) AND created_at>=?
              AND sanitized_summary!='' ORDER BY rowid DESC""",
-            (self.scope, key, _offset(days=-30)),
+            (self.scope, key, autonomous, _offset(days=-30)),
         )
         distinct = {}
         for row in rows:
+            if row["outcome"] in ("failure", "agent_failure"):
+                break
             if row["outcome"] == "hint":
                 if not distinct:
                     return [row]
                 break
+            if autonomous and distinct:
+                previous = next(iter(distinct.values()))
+                if (previous["skill_id"], previous["version"]) != (row["skill_id"], row["version"]):
+                    break
             distinct.setdefault(row["session_id"], row)
             if len(distinct) == 2:
                 return list(distinct.values())
@@ -206,6 +240,7 @@ class Learning(Skills):
                 (token, _offset(seconds=60), *args, utc_now()),
             ).rowcount:
                 return "pending"
+            mode = self._mode(conn)
             samples = self._samples(conn, key)
             if not samples:
                 conn.execute("DELETE FROM skill_jobs WHERE scope=? AND task_key=?", args)
@@ -266,22 +301,41 @@ class Learning(Skills):
             current = conn.execute(
                 "SELECT revision FROM skills WHERE scope=? AND slug=?", (self.scope, slug)
             ).fetchone()
-            if before != current:
+            if before != current or mode != self._mode(conn):
                 conn.execute("UPDATE skill_jobs SET token=NULL,lease_until=NULL WHERE token=?", (token,))
                 return "conflict"
+            # A revision must be demonstrated against the exact currently enabled version.
+            base = matches[0] if matches else None
+            promote = (
+                mode == "autonomous" and len(samples) == 2 and not conflict and not use_model
+                and all(row["outcome"] in ("success", "agent_success") for row in samples)
+                and (
+                    (not before and not base and samples[0]["skill_id"] is None)
+                    or (base is not None and not base["disabled_at"]
+                        and samples[0]["skill_id"] == base["skill_id"]
+                        and samples[0]["version"] == base["version"])
+                )
+            )
             result = self._draft(
                 conn,
                 slug,
                 data,
                 evidence=[r["event_id"] for r in samples],
                 actor="learning",
-                reason="conflicting evidence" if conflict else "verified feedback",
+                reason="conflicting evidence" if conflict else "structured feedback",
             )
             status = result["status"]
-            if (
-                auto
-                and conn.execute("SELECT 1 FROM skill_modes WHERE scope=? AND mode='auto'", (self.scope,)).fetchone()
-            ):
+            if promote and status == "draft" and not conn.execute(
+                """SELECT 1 FROM skill_versions WHERE skill_id=? AND content_hash=?
+                AND status IN ('rejected','invalid')""", (result["skill_id"], result["content_hash"])
+            ).fetchone():
+                conn.executemany(
+                    "INSERT OR IGNORE INTO skill_evidence VALUES(?,?,?,?)",
+                    [(self.scope, result["skill_id"], result["version"], r["event_id"]) for r in samples],
+                )
+                self._transition(conn, result, "approve", "autonomous", "Matching outcomes in two sessions")
+                status = "active"
+            elif auto and mode == "auto":
                 self._transition(conn, result, "approve", "catalog", "Exact read-only recipe")
                 status = "active"
             conn.execute("DELETE FROM skill_jobs WHERE token=?", (token,))

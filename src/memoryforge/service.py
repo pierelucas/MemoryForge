@@ -52,6 +52,9 @@ class MemoryService:
     def create_project(self, name: str) -> str:
         return self.store.create_project(self._project_name(name))
 
+    def init_folder(self, path: Path, name: str) -> str:
+        return self.bindings.init_folder(path, self._project_name(name))
+
     def list_projects(self, *, include_archived: bool = False) -> list[dict]:
         return self.store.list_projects(include_archived=include_archived)
 

@@ -122,3 +122,44 @@ def test_delete_project_only_unlinks_repo(scope_tree):
     assert s.list_projects() == []
     assert s.bindings.repo(repo).project_id is None
     assert s.skills(API).search("inspect")
+
+
+def test_folder_init_and_discovery(tmp_path, monkeypatch):
+    folder = tmp_path / "Concepts"
+    child = folder / "notes"
+    child.mkdir(parents=True)
+    monkeypatch.chdir(folder)
+    runner = CliRunner()
+    command = ["project", "init", "Concepts", "--yes"]
+    result = runner.invoke(app, command)
+    assert result.exit_code == 0, result.exception
+    owner = result.stdout.strip()
+    assert owner.startswith("workspace:")
+    monkeypatch.chdir(child)
+    assert runner.invoke(app, command).stdout.strip() == owner
+    service = get_service()
+    assert len(service.list_projects()) == 1
+    assert service.context(cwd=child).skill_scope == owner
+    activate(service.skills(API))
+    assert not service.skills(owner).search("inspect")
+    server = build_mcp()
+
+    async def call(tool, **kwargs):
+        result = await server.call_tool(tool, kwargs)
+        return json.loads(result.content[0].text)
+
+    hits = asyncio.run(call("skill_search", task="inspect", across_scopes=True))["skills"]
+    assert [row["scope"] for row in hits] == [API]
+    assert "steps" not in hits[0]
+    args = dict(skill_id=hits[0]["id"], version=1)
+    assert asyncio.run(call("skill_get", **args))["error"] == "scope_invalid"
+    assert asyncio.run(call("skill_get", scope=API, **args))["steps"] == ["Read totals"]
+    assert json.loads(runner.invoke(app, ["skill", "search", "inspect", "--across-scopes"]).stdout) == hits
+    with TestClient(create_app()) as client:
+        page = client.get("/skills", params={"scope": owner, "q": "inspect", "across": True})
+        assert "skill-result" in page.text and "Read totals" not in page.text
+    activate(service.skills(owner))
+    assert [h["scope"] for h in service.skills(owner).search("inspect", across_scopes=True)] == [owner, API]
+    service.archive_project(owner[10:])
+    assert [h["scope"] for h in service.skills(API).search("inspect", across_scopes=True)] == [API]
+    assert runner.invoke(app, command).exit_code != 0
