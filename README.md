@@ -6,9 +6,10 @@
 </p>
 
 <p align="center">
-  <strong>Local memory for coding agents.</strong><br>
-  OpenCode, Cursor, Claude Code, and any other MCP client read and write the same short facts.<br>
-  One SQLite file on your machine. No account, no cloud, no model needed to search.
+  <strong>Project memory and reusable skills for coding agents</strong><br>
+  Share decisions across repositories, keep local conventions in their own repo,<br>
+  and review what your agents learn. SQLite stores everything locally.
+
 </p>
 
 <p align="center">
@@ -21,27 +22,25 @@
 
 ![Search results within a project in the dark theme](docs/screenshots/search.png)
 
-## Why
+> **Development version** · This guide covers the changes since 0.6.0. Before upgrading an existing installation, [back up your data and review the migration steps](docs/PROJECT_RELEASE.md). HTTP clients must now supply a scope. Global results are opt-in.
 
-Agents forget everything between sessions. You repeat the same preferences, the same port, the same "we use pnpm here". MemoryForge keeps those facts in one local place and hands them to every agent at session start, scoped to the repository you are in.
+[Quickstart](#quickstart) · [Project setup](#project-setup) · [Agents and MCP](#agents-and-mcp) · [Skills](#learning-and-reviewing-skills) · [CLI](#cli)
 
-It stores short facts that should still be true next week: a preference, a decision, a convention, a lesson from a bug. Not chat logs, not the current task, not secrets.
+## What belongs where?
+
+Suppose your shop has an API, a storefront and a folder of specifications. Save “All prices use EUR” once for the shop. Both repositories and the specifications folder can find it. Keep the database migration procedure in the API repository. An agent working on the storefront will only see the shared decision.
 
 ## Features
 
-- **One memory for every agent.** stdio and HTTP MCP with 13 tools; the CLI and the notebook use the same database.
-- **Projects** group multiple repositories and folders without Git.
-- **Local hybrid search.** Embeddings (`BAAI/bge-small-en-v1.5` via fastembed, the optional `embed` extra) plus SQLite FTS5. Weak vector-only hits are dropped, so an unrelated query returns nothing instead of everything.
-- **Session card.** `memory_brief` returns persona, directives, pinned and recent facts as one block an agent reads first.
-- **Readable vault.** A Markdown projection (`USER.md`, `MEMORY.md`, daily notes, `DREAMS.md`) in the layout of OpenClaw and Claude Code.
-- **Secrets stay out.** Common key and token formats are redacted before anything is stored; `memoryforge scrub` cleans data written by older versions.
-- **Optional model.** Off by default. When on, it condenses long notes and merges duplicates ("dreaming"). It never invents facts and never runs during search.
-- **Move machines with one zip.** Backup and restore with checks against path tricks and unknown formats.
-- **Notebook UI** in English or German, keyboard friendly, works on a phone.
+- **Project memory.** Link repositories and ordinary folders. Linked Git worktrees share one repository identity.
+- **Skill learning.** Two verified successes in distinct sessions can produce a draft. Review the evidence, approve a version or restore a previous one as a draft.
+- **Agent access.** OpenCode, Cursor and Claude Code can use 13 MCP tools over stdio or HTTP. The CLI and bilingual notebook use the same local database.
+- **Session context.** `memory_brief` collects persona, preferences, pinned facts and recent notes. Hybrid search combines SQLite FTS5 with local embeddings.
+- **Data ownership.** Inspect the Markdown vault, export approved skills or back up the full database. Search works without an external model.
 
 ## Quickstart
 
-Requirements: Python 3.10+, [uv](https://docs.astral.sh/uv/), Git for project scopes.
+Requirements: Python 3.10+, [uv](https://docs.astral.sh/uv/), Git for repository detection.
 
 ```bash
 git clone https://github.com/pierelucas/MemoryForge.git
@@ -59,8 +58,8 @@ memoryforge connect opencode   # or: cursor, claude, http
 Store and find a first fact:
 
 ```bash
-memoryforge add "Prefer pnpm over npm."
-memoryforge search "package manager"
+memoryforge add --scope global "Prefer pnpm over npm."
+memoryforge search --scope global "pnpm"
 ```
 
 `./install.sh --minimal` skips fastembed and onnxruntime; search then runs on the hash embedder plus full text. With pip: `pip install 'memoryforge[embed]'` or plain `pip install memoryforge` for the minimal install. Adding the extra later: install it, then run `memoryforge reembed`.
@@ -89,26 +88,34 @@ SQLite is the source of truth. The vault under the data directory is rewritten w
 | Durable | `MEMORY.md` | evergreen facts, decisions, conventions, lessons |
 | Daily | `memory/YYYY-MM-DD.md` | working notes, 30-day half-life |
 | Review | `DREAMS.md` | dream diary, not searched, not injected |
+| Skills | `skills/<slug>/SKILL.md` | active, approved instructions for this scope |
 
-Each fact has a scope.
+## Project setup
 
-| Scope | Means |
-|---|---|
-| `global` | Explicit selection only |
-| `project:host/owner/repo` | about that repository |
-| `workspace:<uuid>` | Shared project |
+A scope identifies where a write goes. Reads can also include the linked workspace.
 
-CLI and stdio detect the repository or a registered folder. Supply a target when detection fails. HTTP always requires a scope. Repo searches include the linked workspace. Add `--include-global` or `include_global=true` for global results. Use `list --scope all` for a read-only overview. Confirm binding previews locally.
+| Current context | Default write target | Default search results |
+|---|---|---|
+| Linked repository or worktree | `project:host/owner/repo` | Repository and workspace |
+| Registered Git repository without an origin | `project:local/<uuid>` | Local repository and linked workspace |
+| Registered folder without Git | `workspace:<uuid>` | Workspace only |
+| Explicit `global` | `global` | Global only |
+| Unknown folder or missing HTTP scope | Selection required | No automatic search |
+
+Run this example in a parent folder containing two Git checkouts, `api` and `web`, and an ordinary directory, `concepts`. Confirm each binding after checking the preview.
 
 ```bash
 id=$(memoryforge project create Shop)
 memoryforge project bind-root "$id" ./concepts
 memoryforge project bind-repo "$id" ./api
 memoryforge project bind-repo "$id" ./web
-memoryforge add --scope "workspace:$id" "Currency EUR"
+memoryforge add --scope "workspace:$id" "All prices use EUR."
 (cd api && memoryforge context show)
-memoryforge project list
+(cd web && memoryforge search EUR)
+(cd concepts && memoryforge search EUR)
 ```
+
+Both searches should return the shared decision. To include global facts, use `memoryforge search EUR --include-global` or MCP `include_global=true`. Use `memoryforge list --scope all` for a read-only overview.
 
 Search combines cosine similarity (72 %) and BM25 full text (28 %), weighted by importance and, for daily notes, by age. A keyword hit always counts; a hit that only the vector index found must clear a similarity floor and stay close to the best hit. Without `fastembed` (minimal install), a hash embedder plus full text keeps search working with weaker recall; `doctor --check` notes it.
 
@@ -174,16 +181,20 @@ A skill is a versioned guide. MemoryForge never executes its steps. A host must 
 
 Choose the repository or a registered folder first. A local repository without an origin needs `project bind-repo`. Confirm a changed origin explicitly. Use `project unbind <repo-scope-or-folder>` to detach without removing data. Rename or archive by project ID. The CLI handles local paths. HTTP clients send only scopes. Pass `repo_scope` alongside a shared memory target for repository work. Use the owning scope for version feedback. An unknown context requires an explicit selection. Older clients that relied on global fallback should send `scope="global"` deliberately.
 
-In the intended checkout, try a human proposal and review it in **Skills** or the CLI.
+Continue in the same shell so `$id` still identifies Shop. Propose a guide in the API checkout and inspect it in **Skills** or the CLI.
 
 ```bash
+cd api
 memoryforge skill suggest review-report --step "Read totals" --check "Compare with source"
 memoryforge skill review
 memoryforge skill show review-report 1
 # Replace 1 1 with the displayed version and revision.
 memoryforge skill approve review-report 1 1 --reason "Checked against source"
-memoryforge skill export > guides.json
-memoryforge skill import guides.json --scope "workspace:$id"
+guide=$(mktemp)
+memoryforge skill export > "$guide"
+memoryforge skill import "$guide" --scope "workspace:$id"
+rm -- "$guide"
+cd ..
 ```
 
 - `review` is the default. Two verified successes from different sessions within 30 days produce a draft. Two consecutive verified failures in different sessions suspend that version. A human proposal can create a draft immediately.
@@ -204,6 +215,7 @@ The notebook follows the operating system's light or dark theme. Its main forms 
 | **Layer tabs** | durable facts, daily notes, and the dream diary. |
 | **Remember** | stores one fact in the selected scope. **Other scope** creates a new one; a git URL is normalized. |
 | **Pin / Forget / Edit** | pin keeps a fact on the session card; forget hides it (the row stays); edit replaces the text and can move it to another scope. |
+| **Skills** | inspect evidence, compare versions and approve or reject drafts. |
 | **Persona** | identity and voice per scope, with a live preview of the session card. |
 | **Files** | the Markdown projection. Read-only. |
 | **Settings** | model, language, connection test, dreaming, backup download. |
@@ -344,10 +356,11 @@ The script leaves `uv` and your agent configs untouched; remove the `memoryforge
 
 ## Development
 
-See [Contributing](CONTRIBUTING.md) for the mandatory branch, worktree and pull request workflow. The [project memory and skills plan](docs/PROJECT_MEMORY_SKILLS.md) describes proposed features.
+See [Contributing](CONTRIBUTING.md) for the mandatory branch, worktree and pull request workflow. The [project memory and skills plan](docs/PROJECT_MEMORY_SKILLS.md) documents the implementation and acceptance criteria.
 
 ```bash
 uv venv
+source .venv/bin/activate
 uv pip install -e ".[dev]"    # add ,embed for local semantic search
 pytest                       # forces the hash embedder, never touches your real data
 ruff check src tests scripts
@@ -370,9 +383,9 @@ memoryforge serve
 - [Build plan](BUILD_PLAN.md) tracks implementation and acceptance.
 - [Agent instructions](AGENTS.md) apply to work on this repository.
 
-## Roadmap
+## Upgrade notes
 
-The [build plan](BUILD_PLAN.md) covers the notebook redesign, data integrity, and CI. Search-threshold evaluation with representative data and authenticated HTTP beyond loopback remain future ideas.
+Review the [release checks and rollback procedure](docs/PROJECT_RELEASE.md) before upgrading. Existing repository scopes keep their keys. Reconfirm local paths after restoring a backup. A backup can contain local paths, private memory and skill evidence even if you exclude API keys.
 
 ## Changelog
 
