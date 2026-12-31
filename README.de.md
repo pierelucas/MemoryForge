@@ -6,9 +6,10 @@
 </p>
 
 <p align="center">
-  <strong>Lokales Gedächtnis für Coding-Agenten.</strong><br>
-  OpenCode, Cursor, Claude Code und jeder andere MCP-Client lesen und schreiben dieselben kurzen Fakten.<br>
-  Eine SQLite-Datei auf deinem Rechner. Kein Konto, keine Cloud, die Suche braucht kein Modell.
+  <strong>Projektgedächtnis und wiederverwendbare Skills für Coding-Agenten</strong><br>
+  Teile Entscheidungen über mehrere Repositories hinweg, behalte lokale Regeln im jeweiligen Repo<br>
+  und prüfe, was deine Agenten lernen. SQLite speichert die Daten lokal.
+
 </p>
 
 <p align="center">
@@ -21,27 +22,25 @@
 
 ![Suchergebnisse eines Projekts im dunklen Farbschema](docs/screenshots/search.png)
 
-## Warum
+> **Entwicklungsstand** · Diese Anleitung beschreibt die Änderungen seit 0.6.0. Vor einem Upgrade solltest du [deine Daten sichern und die Migrationshinweise lesen](docs/PROJECT_RELEASE.md). HTTP-Clients müssen jetzt einen Scope angeben. Globale Treffer musst du ausdrücklich einbeziehen.
 
-Agenten vergessen zwischen zwei Sitzungen alles. Du wiederholst dieselben Vorlieben, denselben Port, dasselbe „hier nehmen wir pnpm“. MemoryForge hält diese Fakten an einem lokalen Ort und gibt sie jedem Agenten zum Sitzungsstart, passend zum Repository, in dem er arbeitet.
+[Schnellstart](#schnellstart) · [Projekt einrichten](#projekt-einrichten) · [Agenten und MCP](#agenten-und-mcp) · [Skills](#skills-lernen-und-prüfen) · [CLI](#cli)
 
-Gespeichert werden kurze Fakten, die nächste Woche noch stimmen sollen: eine Vorliebe, eine Entscheidung, eine Konvention, eine Lehre aus einem Bug. Keine Chatverläufe, keine laufende Aufgabe, keine Secrets.
+## Was gehört wohin?
+
+Dein Shop hat eine API, ein Frontend und einen Ordner mit Spezifikationen. Speichere „Alle Preise gelten in EUR“ einmal für den Shop. Beide Repositories und der Ordner finden diese Entscheidung. Die Anleitung zur Datenbankmigration bleibt im API-Repository. Ein Agent im Frontend sieht von diesen beiden Einträgen nur die gemeinsame Entscheidung.
 
 ## Funktionen
 
-- **Ein Gedächtnis für alle Agenten.** MCP über stdio und HTTP mit 13 Tools; CLI und Notizbuch nutzen dieselbe Datenbank.
-- **Projekte** verbinden mehrere Repositories und Ordner ohne Git.
-- **Lokale Hybridsuche.** Embeddings (`BAAI/bge-small-en-v1.5` über fastembed, das optionale Extra `embed`) plus SQLite-FTS5. Schwache Treffer, die nur der Vektorindex findet, fallen weg: Eine fremde Anfrage liefert nichts statt alles.
-- **Sitzungskarte.** `memory_brief` liefert Persona, Anweisungen, angeheftete und neue Fakten als einen Block, den der Agent zuerst liest.
-- **Lesbarer Vault.** Eine Markdown-Projektion (`USER.md`, `MEMORY.md`, Tagesnotizen, `DREAMS.md`) im Layout von OpenClaw und Claude Code.
-- **Secrets bleiben draußen.** Gängige Key- und Token-Formate werden vor dem Speichern geschwärzt; `memoryforge scrub` bereinigt Daten älterer Versionen.
-- **Modell optional.** Standardmäßig aus. Wenn an, fasst es lange Notizen zusammen und führt Dubletten zusammen („Träumen“). Es erfindet keine Fakten und läuft nie bei der Suche.
-- **Umzug mit einer Zip-Datei.** Backup und Restore, mit Prüfung gegen Pfadtricks und unbekannte Formate.
-- **Notizbuch** auf Englisch oder Deutsch, per Tastatur bedienbar, auch auf dem Handy.
+- **Projektgedächtnis.** Verknüpfe Repositories und gewöhnliche Ordner. Git-Worktrees desselben Repositories teilen eine Identität.
+- **Lernende Skills.** Zwei bestätigte Erfolge in verschiedenen Sitzungen können einen Entwurf erzeugen. Prüfe Belege, gib eine Version frei oder stelle eine ältere Fassung als Entwurf wieder her.
+- **Agentenzugriff.** OpenCode, Cursor und Claude Code können 13 MCP-Werkzeuge über stdio oder HTTP nutzen. CLI und zweisprachiges Notizbuch greifen auf dieselbe lokale Datenbank zu.
+- **Sitzungskontext.** `memory_brief` bündelt Persona, Vorlieben, angeheftete Fakten und aktuelle Notizen. Die Hybridsuche kombiniert SQLite FTS5 mit lokalen Embeddings.
+- **Datensicherung.** Lies den Markdown-Vault, exportiere freigegebene Skills oder sichere die vollständige Datenbank. Die Suche funktioniert ohne externes Modell.
 
 ## Schnellstart
 
-Voraussetzungen: Python 3.10+, [uv](https://docs.astral.sh/uv/), Git für Projekt-Scopes.
+Voraussetzungen: Python 3.10+, [uv](https://docs.astral.sh/uv/), Git für die Repository-Erkennung.
 
 ```bash
 git clone https://github.com/pierelucas/MemoryForge.git
@@ -59,8 +58,8 @@ memoryforge connect opencode   # oder: cursor, claude, http
 Ersten Fakt speichern und finden:
 
 ```bash
-memoryforge add "Prefer pnpm over npm."
-memoryforge search "package manager"
+memoryforge add --scope global "Ich bevorzuge pnpm."
+memoryforge search --scope global "pnpm"
 ```
 
 `./install.sh --minimal` lässt fastembed und onnxruntime weg; die Suche läuft dann mit Hash-Embedder plus Volltext. Mit pip: `pip install 'memoryforge[embed]'` oder schlicht `pip install memoryforge` für die Minimalinstallation. Extra später nachrüsten: installieren, dann `memoryforge reembed`.
@@ -89,26 +88,34 @@ SQLite ist die Quelle. Der Vault im Datenverzeichnis wird bei jeder Änderung ne
 | Dauerhaft | `MEMORY.md` | immergrüne Fakten, Entscheidungen, Konventionen, Lehren |
 | Tag | `memory/YYYY-MM-DD.md` | Arbeitsnotizen, Halbwertszeit 30 Tage |
 | Prüfung | `DREAMS.md` | Traumtagebuch, wird nicht gesucht und nicht injiziert |
+| Skills | `skills/<slug>/SKILL.md` | aktive, freigegebene Anleitung für diesen Bereich |
 
-Jeder Fakt hat einen Scope.
+## Projekt einrichten
 
-| Scope | Bedeutung |
-|---|---|
-| `global` | Nur bei Auswahl |
-| `project:host/owner/repo` | gilt für dieses Repository |
-| `workspace:<uuid>` | Gemeinsames Projekt |
+Der Scope bestimmt, wo MemoryForge einen Eintrag speichert. Beim Lesen kann das verknüpfte Projekt hinzukommen.
 
-CLI und stdio erkennen das Repo oder einen registrierten Ordner. Ohne Treffer ein Ziel angeben. HTTP benötigt immer einen Scope. Die Suche im Repo liest auch das verknüpfte Projekt. Für globale Treffer zusätzlich `--include-global` oder `include_global=true` verwenden. `list --scope all` ist eine Leseansicht. Bestätige angezeigte Zuordnungen lokal.
+| Aktueller Kontext | Standardziel beim Speichern | Standardmäßig durchsuchte Bereiche |
+|---|---|---|
+| Verknüpftes Repository oder Worktree | `project:host/owner/repo` | Repository und Projekt |
+| Registriertes Git-Repository ohne Origin | `project:local/<uuid>` | Lokales Repository und verknüpftes Projekt |
+| Registrierter Ordner ohne Git | `workspace:<uuid>` | Nur das Projekt |
+| Ausdrücklich gewähltes `global` | `global` | Nur globale Einträge |
+| Unbekannter Ordner oder fehlender HTTP-Scope | Auswahl erforderlich | Keine automatische Suche |
+
+Starte das Beispiel im gemeinsamen Elternordner der beiden Git-Repositories `api` und `web` und des gewöhnlichen Ordners `concepts`. Prüfe und bestätige jede Zuordnung in der Vorschau.
 
 ```bash
 id=$(memoryforge project create Shop)
 memoryforge project bind-root "$id" ./concepts
 memoryforge project bind-repo "$id" ./api
 memoryforge project bind-repo "$id" ./web
-memoryforge add --scope "workspace:$id" "Currency EUR"
+memoryforge add --scope "workspace:$id" "Alle Preise gelten in EUR."
 (cd api && memoryforge context show)
-memoryforge project list
+(cd web && memoryforge search EUR)
+(cd concepts && memoryforge search EUR)
 ```
+
+Beide Suchläufe sollten die gemeinsame Entscheidung liefern. Für zusätzliche globale Treffer verwende `memoryforge search EUR --include-global` oder bei MCP `include_global=true`. Mit `memoryforge list --scope all` erhältst du eine schreibgeschützte Gesamtansicht.
 
 Die Suche mischt Kosinus-Ähnlichkeit (72 %) und BM25-Volltext (28 %), gewichtet nach Wichtigkeit und bei Tagesnotizen nach Alter. Ein Volltexttreffer zählt immer; ein Treffer nur aus dem Vektorindex muss eine Mindestähnlichkeit erreichen und nah am besten Treffer liegen. Ohne `fastembed` (Minimalinstallation) sucht ein Hash-Embedder plus Volltext weiter, mit schwächeren Treffern; `doctor --check` weist darauf hin.
 
@@ -174,16 +181,20 @@ Ein Skill ist eine versionierte Anleitung. MemoryForge führt ihre Schritte nie 
 
 Wähle zuerst ein Repository oder einen registrierten Ordner. Ein lokales Repo ohne Origin benötigt `project bind-repo`. Bestätige einen geänderten Origin erneut. Mit `project unbind <Repo-Scope-oder-Ordner>` trennst du die Zuordnung ohne Datenverlust. Umbenennen und Archivieren erfolgen per Projekt-ID. Lokale Pfade verwaltet die CLI. HTTP-Clients senden nur Scopes. Übergib bei Repo-Arbeit neben einem gemeinsamen Memory-Ziel auch `repo_scope`. Versionsfeedback gehört in den ursprünglichen Scope. Fehlt der Kontext, ist eine Auswahl nötig. Ältere Clients mit globalem Fallback müssen `scope="global"` bewusst setzen.
 
-Probiere im gewünschten Checkout einen eigenen Vorschlag aus und prüfe ihn im Notebook unter **Skills** oder über die CLI.
+Bleibe in derselben Shell, damit `$id` weiterhin den Shop bezeichnet. Erstelle im API-Repository einen Vorschlag und prüfe ihn im Notizbuch unter **Skills** oder über die CLI.
 
 ```bash
+cd api
 memoryforge skill suggest bericht --step "Summen lesen" --check "Mit Quelle vergleichen"
 memoryforge skill review
 memoryforge skill show bericht 1
 # Die beiden Zahlen durch die angezeigte Version und Revision ersetzen.
 memoryforge skill approve bericht 1 1 --reason "Mit Quelle geprüft"
-memoryforge skill export > anleitungen.json
-memoryforge skill import anleitungen.json --scope "workspace:$id"
+guide=$(mktemp)
+memoryforge skill export > "$guide"
+memoryforge skill import "$guide" --scope "workspace:$id"
+rm -- "$guide"
+cd ..
 ```
 
 - `review` ist voreingestellt. Zwei bestätigte Erfolge aus verschiedenen Sitzungen innerhalb von 30 Tagen erzeugen einen Entwurf. Zwei aufeinanderfolgende bestätigte Fehler in unterschiedlichen Sitzungen sperren die Version. Ein menschlicher Vorschlag kann sofort einen Entwurf erzeugen.
@@ -204,6 +215,7 @@ Das Notizbuch übernimmt das helle oder dunkle Farbschema des Betriebssystems. S
 | **Schicht-Tabs** | dauerhafte Fakten, Tagesnotizen und das Traumtagebuch. |
 | **Merken** | speichert einen Fakt im gewählten Scope. **Anderer Scope** legt einen neuen an; eine Git-URL wird umgeschrieben. |
 | **Anheften / Vergessen / Bearbeiten** | Angeheftet bleibt ein Fakt auf der Sitzungskarte; Vergessen blendet ihn aus (die Zeile bleibt); Bearbeiten ersetzt den Text und kann ihn in einen anderen Scope verschieben. |
+| **Skills** | Belege prüfen, Versionen vergleichen und Entwürfe freigeben oder ablehnen. |
 | **Persona** | Identität und Stimme pro Scope, mit Live-Vorschau der Sitzungskarte. |
 | **Dateien** | die Markdown-Projektion. Nur lesen. |
 | **Einstellungen** | Modell, Sprache, Verbindungstest, Träumen, Backup-Download. |
@@ -344,10 +356,11 @@ Das Skript lässt `uv` und deine Agenten-Konfigurationen in Ruhe; den Eintrag `m
 
 ## Entwicklung
 
-Der [Beitragsleitfaden](CONTRIBUTING.md) beschreibt den verbindlichen Ablauf mit Branch, Worktree und Pull Request. Der [Plan für Projektgedächtnis und Skills](docs/PROJECT_MEMORY_SKILLS.md) beschreibt geplante Funktionen.
+Der [Beitragsleitfaden](CONTRIBUTING.md) beschreibt den verbindlichen Ablauf mit Branch, Worktree und Pull Request. Der [Plan für Projektgedächtnis und Skills](docs/PROJECT_MEMORY_SKILLS.md) dokumentiert Umsetzung und Abnahmekriterien.
 
 ```bash
 uv venv
+source .venv/bin/activate
 uv pip install -e ".[dev]"    # ,embed ergänzen für lokale semantische Suche
 pytest                       # erzwingt den Hash-Embedder, fasst echte Daten nie an
 ruff check src tests scripts
@@ -370,9 +383,9 @@ memoryforge serve
 - [Build-Plan](BUILD_PLAN.md) beschreibt Umsetzung und Abnahme.
 - [Agent-Anweisungen](AGENTS.md) gelten für die Arbeit an diesem Repository.
 
-## Roadmap
+## Hinweise zum Upgrade
 
-Der [Build-Plan](BUILD_PLAN.md) umfasst das Notizbuch-Redesign, Datenintegrität und CI. Die Bewertung der Suchschwellen anhand repräsentativer Daten und eine Authentifizierung für HTTP außerhalb von Loopback bleiben Ideen für später.
+Lies vor dem Upgrade die [Abnahme und Anleitung zur Wiederherstellung](docs/PROJECT_RELEASE.md). Bestehende Repository-Scopes behalten ihre Schlüssel. Bestätige lokale Pfade nach dem Wiederherstellen eines Backups erneut. Auch ohne API-Schlüssel kann ein Backup lokale Pfade, private Erinnerungen und Skill-Belege enthalten.
 
 ## Änderungen
 
