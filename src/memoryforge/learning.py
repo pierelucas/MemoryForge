@@ -92,6 +92,7 @@ class Learning(Skills):
             dict(title=key, description=key, triggers=[key], prerequisites=[], steps=steps, checks=checks, pitfalls=[])
         )
         summary = json.dumps({"steps": body["steps"], "checks": body["checks"]}, ensure_ascii=False)
+        self.compact()
         disabled = False
         with self.transaction(write=True) as conn:
             if conn.execute("SELECT 1 FROM skill_modes WHERE scope=? AND mode='off'", (self.scope,)).fetchone():
@@ -167,7 +168,22 @@ class Learning(Skills):
             )
         return self._run(key, selected=slug)
 
+    def compact(self):
+        with self.transaction(write=True) as conn:
+            cutoff = _offset(days=-30)
+            conn.execute(
+                """DELETE FROM skill_events WHERE scope=? AND created_at<? AND NOT EXISTS
+                (SELECT 1 FROM skill_evidence b WHERE b.scope=skill_events.scope AND b.event_id=skill_events.event_id)""",
+                (self.scope, cutoff),
+            )
+            conn.execute(
+                """UPDATE skill_events SET session_id='',sanitized_summary='' WHERE scope=? AND created_at<?
+                AND sanitized_summary!=''""",
+                (self.scope, cutoff),
+            )
+
     def learn(self, *, use_model=False, resume=False, limit=8):
+        self.compact()
         with self.transaction(write=resume) as conn:
             if resume:
                 conn.execute("UPDATE skill_jobs SET paused=0 WHERE scope=?", (self.scope,))

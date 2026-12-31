@@ -8,9 +8,12 @@ Editing a file does not change memory. The notebook rewrites it.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
+import tempfile
+from contextlib import suppress
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -30,7 +33,11 @@ def scope_dir(scope: str) -> Path:
     """Directory for one scope. `..` and absolute parts cannot escape the vault."""
     root = _vault_root()
     parts = _scope_parts(scope)
-    path = root.joinpath(*parts)
+    path = root
+    for part in parts:
+        path = path / part
+        if path.is_symlink():
+            raise OSError("Unsafe vault scope")
     resolved = path.resolve()
     resolved.relative_to(root)
     return resolved
@@ -59,11 +66,61 @@ def write_scopes(store: Store, scopes: list[str] | None = None) -> None:
     write_index(store)
 
 
+_SKILL_MARK = "<!-- MemoryForge managed skill -->"
+
+
+def _write_skills(store, scope, base):
+    from memoryforge.skills import LISTS, content
+
+    with store.registry_transaction() as conn:
+        rows = conn.execute("""SELECT s.slug,v.* FROM skills s JOIN skill_versions v ON
+            v.skill_id=s.id AND v.version=s.active_version
+            WHERE s.scope=? AND s.disabled_at IS NULL AND v.status='active'""",(scope,)).fetchall()
+    folder = base / "skills"
+    if folder.is_symlink():
+        raise OSError("Unsafe skills directory")
+    keep = set()
+    for row in rows:
+        slug = row["slug"]
+        if not re.fullmatch("[a-z0-9]+(?:-[a-z0-9]+)*",slug) or len(slug)>64:
+            raise OSError("Invalid skill path")
+        target = folder / slug / "SKILL.md"
+        if target.parent.is_symlink() or target.is_symlink():
+            raise OSError("Unsafe skill path")
+        if target.exists() and _SKILL_MARK not in target.read_text(encoding="utf-8"):
+            raise OSError("Refusing to overwrite an unmanaged file")
+        data = content(row)
+        lines = ["---", "name: "+json.dumps(slug), "description: "+json.dumps(data["description"],ensure_ascii=False),
+                 "---",_SKILL_MARK,"", "# "+data["title"],""]
+        for field in LISTS:
+            if data[field]:
+                lines.extend(["## "+field.title(),"", *["- "+v for v in data[field]],""])
+        _write(target,"\n".join(lines))
+        keep.add(slug)
+    _remove_stale(folder,keep)
+
+
+def _remove_stale(folder,keep):
+    if folder.is_symlink() or not folder.is_dir():
+        return
+    for directory in folder.iterdir():
+        if directory.is_symlink() or not directory.is_dir() or directory.name in keep:
+            continue
+        path = directory / "SKILL.md"
+        if not path.is_symlink() and path.is_file() and _SKILL_MARK.encode() in path.read_bytes():
+            path.unlink(missing_ok=True)
+            with suppress(OSError):
+                directory.rmdir()
+    with suppress(OSError):
+        folder.rmdir()
+
+
 def write_scope(store: Store, scope: str) -> None:
     if not scope:
         return
     base = scope_dir(scope)
     base.mkdir(parents=True, exist_ok=True)
+    _write_skills(store, scope, base)
     rows = store.all_active(scope)
     durable = [row for row in rows if (row.get("tier") or "durable") != "daily"]
     daily = [row for row in rows if row.get("tier") == "daily"]
@@ -110,6 +167,7 @@ def remove_scope(scope: str) -> None:
         target.unlink()
     elif target.exists():
         target.resolve().relative_to(root.resolve())
+        _remove_stale(target / "skills", set())
         _wipe_own(target)
     else:
         return
@@ -266,6 +324,8 @@ def _vault_root() -> Path:
 def _scope_parts(scope: str) -> list[str]:
     if scope == "global":
         return ["global"]
+    if scope.startswith("workspace:") and re.fullmatch(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}", scope[10:]):
+        return ["workspace",scope[10:]]
     if scope.startswith("project:"):
         rest = scope.split(":", 1)[1]
         parts = [part for part in rest.split("/") if part not in {"", ".", ".."}]
@@ -276,7 +336,7 @@ def _scope_parts(scope: str) -> list[str]:
 
 def _known_scopes(store: Store) -> list[str]:
     found = [row["scope"] for row in store.scopes()]
-    for scope in store.dream_scopes() + store.persona_scopes():
+    for scope in store.dream_scopes() + store.persona_scopes() + store.skill_scopes():
         if scope not in found:
             found.append(scope)
     return found
@@ -475,10 +535,14 @@ def _write(path: Path, text: str) -> None:
     except (OSError, UnicodeError):
         pass
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(body, encoding="utf-8")
-    os.chmod(tmp, 0o600)
-    os.replace(tmp, path)
+    with tempfile.NamedTemporaryFile(mode="w",dir=path.parent,encoding="utf-8",delete=False) as handle:
+        tmp = Path(handle.name)
+        try:
+            handle.write(body)
+            handle.close()
+            os.replace(tmp,path)
+        finally:
+            tmp.unlink(missing_ok=True)
     try:
         os.chmod(path, 0o600)
     except OSError:

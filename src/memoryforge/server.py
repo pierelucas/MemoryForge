@@ -434,7 +434,7 @@ def create_app() -> FastAPI:
             raise HTTPException(status_code=404)
         service = get_service()
         foot = service.scope_footprint(resolved)
-        if not (foot["memories"] or foot["dreams"] or foot["personas"] or foot["vault"]):
+        if not any(foot.values()):
             raise HTTPException(status_code=404)
         return templates.TemplateResponse(
             request,
@@ -443,6 +443,7 @@ def create_app() -> FastAPI:
                 request,
                 active=resolved,
                 target_scope=resolved,
+                skill_count=foot["skills"],event_count=foot["events"],
                 count=foot["memories"],
                 dreams=foot["dreams"],
                 personas=foot["personas"],
@@ -464,7 +465,7 @@ def create_app() -> FastAPI:
     def reset_scope_confirm(request: Request):
         service = get_service()
         foot = service.scope_footprint("global")
-        if not (foot["memories"] or foot["dreams"] or foot["personas"] or foot["vault"]):
+        if not any(foot.values()):
             raise HTTPException(status_code=404)
         return templates.TemplateResponse(
             request,
@@ -496,6 +497,33 @@ def create_app() -> FastAPI:
             raise HTTPException(status_code=404)
         get_service().pin(memory_id, not row["pinned"], scope=scope or row["scope"])
         return _redirect(_home(scope or row["scope"]))
+
+    @app.get("/skills",response_class=HTMLResponse)
+    def skill_page(request:Request, scope:str="", slug:str="",version:int=0):
+        skills = get_service().skills(scope) if scope else None
+        try:
+            detail = skills.show(slug,version) if skills and slug else None
+        except KeyError as exc:
+            raise HTTPException(status_code=404) from exc
+        return templates.TemplateResponse(request,"skills.html",_page(request,active=scope,
+            section="skills",versions=skills.versions() if skills else [],detail=detail,
+            mode=skills.mode() if skills else None))
+
+    @app.post("/skills/decision")
+    def skill_decision(scope:str=Form(...),slug:str=Form(...),version:int=Form(...),
+                       revision:int=Form(...),action:str=Form(...),reason:str=Form(...)):
+        try:
+            get_service().skills(scope).decide(slug,version,revision,action,reason=reason)
+        except (ValueError,KeyError):
+            return HTMLResponse(translate(load_config().ui.lang,"skill.conflict"),status_code=409)
+        return _redirect("/skills?scope="+quote(scope))
+
+    @app.post("/skills/mode")
+    def skill_mode(scope:str=Form(...),mode:str=Form(...)):
+        if mode not in ("review","auto","off"):
+            raise HTTPException(status_code=422)
+        get_service().skills(scope).mode(mode)
+        return _redirect("/skills?scope="+quote(scope))
 
     @app.get("/persona", response_class=HTMLResponse)
     def persona_page(request: Request, scope: str = "", msg: str = "", err: str = "", sig: str = ""):
@@ -755,6 +783,11 @@ def _page(request: Request, **extra) -> dict:
     lang = load_config().ui.lang
     scopes = service.store.scopes()
     labels = {"workspace:" + p["id"]: p["name"] + " · " + p["id"][:8] for p in service.list_projects()}
+    with service.store.registry_transaction() as conn:
+        for row in conn.execute("SELECT repo_scope FROM repo_bindings"):
+            labels[row[0]] = scope_path_label(row[0])
+    for key in service.store.skill_scopes():
+        labels.setdefault(key,scope_path_label(key))
     existing = {row["scope"] for row in scopes}
     scopes.extend({"scope": key, "count": 0} for key in labels if key not in existing)
     context = {

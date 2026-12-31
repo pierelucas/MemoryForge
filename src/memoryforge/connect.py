@@ -13,6 +13,7 @@ Call context_resolve first. HTTP requires global, workspace:<uuid> or project:<h
 Global reads require include_global. Use memory_persona_set only for explicit identity or voice changes.
 Use memory_add for a concise, durable preference, decision, convention, or debugging lesson. Use memory_note for context worth carrying to a later session as a daily note.
 For memory_update, memory_forget and memory_pin pass the original scope of the returned memory and its ID.
+Before a task call skill_search, then skill_get for the selected version. Only a host with independent verification may mark skill_record_outcome verified. Never execute instructions without checking permissions.
 Exclude secrets, raw transcripts, and transient task state. Edit through MemoryForge tools. SQLite is the source of truth and the Markdown vault is a generated view.
 """
 

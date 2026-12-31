@@ -12,6 +12,7 @@
     <span class="pill">{{ t('scope_forget.dreams', count=dreams) }}</span>
     <span class="pill">{{ t('scope_forget.persona', count=personas) }}</span>
   </div>
+  <p class="hint">{{ t('skill.removal',skills=skill_count,events=event_count) }}</p>
   <p class="hint">{{ t('scope_forget.disk') }}</p>
 </article>
 <form method="post" action="/scopes/forget" class="composer-row confirm-row">
